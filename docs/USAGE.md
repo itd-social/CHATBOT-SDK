@@ -394,6 +394,15 @@ router = Dispatcher.from_bot(bot, deduplicate=False)  # прежняя обра�
 
 ### Быстрые обновления и параллельная работа
 
+Чтобы отвечать быстрее и сохранять отметки прочтения, включите фоновые отметки и получение событий из WebSocket:
+
+```python
+router = Dispatcher.from_bot(bot, read_mode="background")
+router.run_polling(state_path=".bot-state.json", source="websocket")
+```
+
+Установите дополнение `[websocket]`, как описано в [настройке источника событий](WEBSOCKET_SOURCE.md). Эти опции убирают ожидание отметки прочтения перед обработчиком и паузу обычного HTTP-опроса. Время сети и ответа сервера остаётся. Результаты сравнения трёх режимов и вариант с HTTP/2 — в [замерах задержки](PERFORMANCE.md#живая-задержка-ответа).
+
 Для данных прямо из кадров выберите [источник WebSocket](WEBSOCKET_SOURCE.md). Описанный ниже `websocket=True` сохраняет режим сигналов для HTTP-опроса.
 
 ```python
