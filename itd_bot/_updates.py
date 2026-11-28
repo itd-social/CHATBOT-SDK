@@ -97,7 +97,7 @@ def poll(
     *,
     interval: float = 2.0,
     on_checkpoint: Callable[[int], None] | None = None,
-    websocket: bool = False,
+    websocket: bool | None = None,
     workers: int = 1,
     min_fetch_interval: float = 0.2,
     retry_initial_delay: float = 1.0,
@@ -143,8 +143,10 @@ def poll(
     Set ``stop`` to finish the current batch, checkpoint and return.
 
     ``source="websocket"`` consumes sequenced frames and recovers through HTTP;
-    unsequenced notifications never advance the cursor. The default remains
-    HTTP polling, with websocket=True as an optional wake-up signal.
+    unsequenced notifications never advance the cursor. With the default
+    ``source="poll"``, events come from HTTP. ``websocket=None`` automatically
+    enables wake-up signals for the SDK-owned client at the standard origin
+    with the original update provider; ``False`` keeps periodic HTTP polling.
     """
     if not isinstance(source, str) or source not in {"poll", "websocket"}:
         raise ValueError("source must be 'poll' or 'websocket'")
@@ -172,8 +174,24 @@ def poll(
         or handler_retries < 0
     ):
         raise ValueError("handler_retries must be a non-negative integer")
+    automatic_websocket = websocket is None
+    if automatic_websocket:
+        from .client import Bot
+
+        websocket = (
+            self._owns_client
+            and self.base_url == "https://xn--d1ah4a.com"
+            and source == "poll"
+            and getattr(self.get_updates, "__func__", None) is Bot.get_updates
+            and (stop is None or not stop.is_set())
+        )
     if websocket or source == "websocket":
-        self._require_websocket()
+        try:
+            self._require_websocket()
+        except RuntimeError:
+            if not automatic_websocket or source == "websocket":
+                raise
+            websocket = False
     run = _EventRunner(
         handler,
         on_error,
@@ -211,6 +229,7 @@ def poll(
         ws_thread = threading.Thread(
             target=self._websocket_wakeups,
             args=(wake, ws_stop),
+            kwargs={"refresh_auth": False} if automatic_websocket else {},
             name="itd-ws-wakeup",
             daemon=True,
         )
@@ -324,7 +343,7 @@ def poll(
             frames.close()
         if executor is not None:
             executor.shutdown(wait=clean, cancel_futures=not clean)
-        if clean and ws_thread is not None:
+        if ws_thread is not None and (clean or automatic_websocket):
             ws_thread.join(timeout=5.0)
 
 

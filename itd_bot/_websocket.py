@@ -170,12 +170,29 @@ def _require_websocket() -> None:
         ) from exc
 
 
-def _websocket_wakeups(self: Bot, wake: threading.Event, stop: threading.Event) -> None:
+def _websocket_wakeups(
+    self: Bot,
+    wake: threading.Event,
+    stop: threading.Event,
+    *,
+    refresh_auth: bool = True,
+) -> None:
     backoff = 1.0
     while not stop.is_set():
         try:
-            for _ in self.websocket_events(stop=stop):
-                wake.set()
+            stream = (
+                self.websocket_events(stop=stop)
+                if refresh_auth
+                else _websocket_events_once(
+                    self,
+                    self._access_token(),
+                    stop=stop,
+                    monotonic=time.monotonic,
+                )
+            )
+            for event in stream:
+                if refresh_auth or event.get("type") not in {"typing", "presence"}:
+                    wake.set()
                 backoff = 1.0
         except Exception as exc:
             _log.warning("WebSocket wake-up stream failed: %s", type(exc).__name__)

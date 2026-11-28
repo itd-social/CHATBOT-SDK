@@ -38,7 +38,6 @@ python -m pip install itd-chatbot-sdk
 Дополнительные возможности ставятся отдельно:
 
 ```sh
-python -m pip install "itd-chatbot-sdk[websocket]"  # быстрые обновления
 python -m pip install "itd-chatbot-sdk[images]"     # сжатие фото
 ```
 

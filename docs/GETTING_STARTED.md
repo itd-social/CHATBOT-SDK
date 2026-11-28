@@ -19,15 +19,20 @@ python -m itd_bot init my-bot
 python -m itd_bot init "my projects/my-bot"
 ```
 
+Созданный бот получает команды через WebSocket, использует HTTP/2 и отмечает сообщения прочитанными в фоне. Генератор устанавливает нужные зависимости в `.venv`.
+
 ## 2. Впишите токен
 
 Возьмите cookie `refresh_token` по [инструкции](AUTH.md#как-получить-refresh_token). Откройте созданный `my-bot/.env` и добавьте значение:
 
 ```dotenv
 ITD_REFRESH_TOKEN=ЗНАЧЕНИЕ_COOKIE
+ITD_READ_MODE=background
 ```
 
 Вставляйте только значение, без `refresh_token=` и пробелов. Если `ITD_REFRESH_TOKEN` уже задан в окружении, он имеет приоритет над `.env`.
+
+Чтобы отключить отметки прочтения, замените `ITD_READ_MODE=background` на `ITD_READ_MODE=off`.
 
 ## 3. Запустите бота
 
