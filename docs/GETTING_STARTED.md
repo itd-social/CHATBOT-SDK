@@ -11,9 +11,9 @@ python -m pip install --upgrade itd-chatbot-sdk
 python -m itd_bot init my-bot
 ```
 
-Команда создаст новую папку `my-bot`, отдельное окружение `.venv` и установит туда SDK с дополнением `[env]`. Системное окружение не меняется. Для скачивания зависимостей нужен интернет.
+Команда создаст папку `my-bot`, отдельное окружение `.venv` и установит зависимости.
 
-В папке появятся короткий `bot.py`, `.env`, `.env.example`, `.gitignore`, `requirements.txt` и README. Тестов, CI и дополнительных команд в проекте нет. Хотите другой путь, например с пробелами? Укажите его в кавычках:
+В папке появятся `bot.py`, `.env`, `.env.example`, `.gitignore`, `requirements.txt` и README. Путь с пробелами укажите в кавычках:
 
 ```sh
 python -m itd_bot init "my projects/my-bot"
@@ -27,7 +27,7 @@ python -m itd_bot init "my projects/my-bot"
 ITD_REFRESH_TOKEN=ЗНАЧЕНИЕ_COOKIE
 ```
 
-Вставляйте только значение, без `refresh_token=` и пробелов. `.env` явно загружается через `python-dotenv`; уже заданные переменные окружения имеют приоритет.
+Вставляйте только значение, без `refresh_token=` и пробелов. Если `ITD_REFRESH_TOKEN` уже задан в окружении, он имеет приоритет над `.env`.
 
 ## 3. Запустите бота
 
