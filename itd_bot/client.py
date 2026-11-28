@@ -145,15 +145,22 @@ class Bot:
         self._get_retries = get_retries
         self._token = token
         self.base_url = base_url.rstrip("/")
-        self._client = client or httpx.Client(
-            timeout=timeout,
-            follow_redirects=False,
-            limits=httpx.Limits(
+        if client is None:
+            limits = httpx.Limits(
                 max_connections=100,
                 max_keepalive_connections=20,
                 keepalive_expiry=60.0,
-            ),
-        )
+            )
+            try:
+                self._client = httpx.Client(
+                    http2=True, timeout=timeout, follow_redirects=False, limits=limits
+                )
+            except ImportError:
+                self._client = httpx.Client(
+                    timeout=timeout, follow_redirects=False, limits=limits
+                )
+        else:
+            self._client = client
         self._owns_client = client is None
         self._account_lock = threading.Lock()
         self._account_cache: tuple[str, str | None, str] | None = None
@@ -955,7 +962,7 @@ class Bot:
         *,
         interval: float = 2.0,
         on_checkpoint: Callable[[int], None] | None = None,
-        websocket: bool = False,
+        websocket: bool | None = None,
         workers: int = 1,
         min_fetch_interval: float = 0.2,
         retry_initial_delay: float = 1.0,
@@ -977,6 +984,12 @@ class Bot:
         then start at least ``min_fetch_interval`` seconds apart. ``workers > 1``
         runs handlers of different chats in parallel threads, keeping order
         inside each chat.
+
+        By default, the SDK's own client uses WebSocket wake-ups on the standard
+        ITD origin, keeping events and checkpoints on HTTP. Custom clients and
+        origins and overridden update providers retain periodic polling.
+        ``websocket=False`` disables wake-ups;
+        an unavailable automatic connection leaves periodic HTTP polling active.
 
         ``chat_queues=True`` reads ahead through bounded per-chat queues and
         checkpoints the contiguous completed prefix, using each event's
@@ -1027,5 +1040,13 @@ class Bot:
     def _require_websocket() -> None:
         return _websocket._require_websocket()
 
-    def _websocket_wakeups(self, wake: threading.Event, stop: threading.Event) -> None:
-        return _websocket._websocket_wakeups(self, wake, stop)
+    def _websocket_wakeups(
+        self,
+        wake: threading.Event,
+        stop: threading.Event,
+        *,
+        refresh_auth: bool = True,
+    ) -> None:
+        return _websocket._websocket_wakeups(
+            self, wake, stop, refresh_auth=refresh_auth
+        )

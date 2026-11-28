@@ -285,3 +285,23 @@ def test_polling_wake_stream_backs_off_after_failed_auth_refresh(monkeypatch, ca
     assert len(calls) == 2 and len(transport.requests) == 2
     assert all(socket.closed for socket in sockets)
     assert "private-fictional-reason" not in caplog.text
+
+
+@pytest.mark.parametrize("code", [4001, 4003])
+def test_automatic_wakeup_auth_close_does_not_rotate_http_session(monkeypatch, code):
+    socket = Socket([close_frame(code)])
+    calls, _ = install(monkeypatch, [socket])
+
+    class Stop(threading.Event):
+        def wait(self, timeout=None):
+            self.set()
+            return True
+
+    transport = Transport()
+    with transport.client() as client:
+        current = bot(client)
+        current.set_token(jwt("self", FAR_FUTURE))
+        wake = threading.Event()
+        current._websocket_wakeups(wake, Stop(), refresh_auth=False)
+        assert current.refresh_count == 0 and wake.is_set()
+    assert len(calls) == 1 and socket.closed and transport.requests == []

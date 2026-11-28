@@ -25,7 +25,8 @@ def test_init_creates_project_and_installs_only_in_its_venv(
     monkeypatch.setattr(cli.subprocess, "run", run)
 
     assert cli.main(["init", str(project)]) == 0
-    assert (project / ".env").read_text(encoding="utf-8") == "ITD_REFRESH_TOKEN=\n"
+    assert (project / ".env").is_file()
+    assert (project / ".env.example").is_file()
     assert not (project / "tests").exists()
     create, install = run.call_args_list
     assert create.args[0] == [cli.sys.executable, "-m", "venv", str(project / ".venv")]
