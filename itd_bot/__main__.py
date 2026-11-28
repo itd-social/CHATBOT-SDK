@@ -42,6 +42,7 @@ def main() -> None:
             router.run_polling(
                 state_path=ROOT / ".bot-state.json",
                 source="websocket",
+                chat_queues=True,
                 **bot.poll_options,
             )
 
@@ -49,8 +50,8 @@ def main() -> None:
 if __name__ == "__main__":
     main()
 """,
-    ".env": "ITD_REFRESH_TOKEN=\nITD_READ_MODE=background\n",
-    ".env.example": "ITD_REFRESH_TOKEN=\nITD_READ_MODE=background\n",
+    ".env": "ITD_REFRESH_TOKEN=\nITD_READ_MODE=background\nITD_WORKERS=4\n",
+    ".env.example": "ITD_REFRESH_TOKEN=\nITD_READ_MODE=background\nITD_WORKERS=4\n",
     ".gitignore": """.env
 .env.*
 !.env.example
