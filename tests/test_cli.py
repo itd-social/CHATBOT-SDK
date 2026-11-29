@@ -28,6 +28,13 @@ def test_init_creates_project_and_installs_only_in_its_venv(
     assert (project / ".env").is_file()
     assert (project / ".env.example").is_file()
     assert not (project / "tests").exists()
+    assert (project / "requirements.txt").read_text(encoding="utf-8").splitlines() == [
+        "itd-chatbot-sdk[env]>=1.5,<2"
+    ]
+    source = (project / "bot.py").read_text(encoding="utf-8")
+    compile(source, "bot.py", "exec")
+    assert 'Bot.from_env(session_path=ROOT / ".itd-session.json")' in source
+    assert "httpx" not in source
     create, install = run.call_args_list
     assert create.args[0] == [cli.sys.executable, "-m", "venv", str(project / ".venv")]
     command = install.args[0]
