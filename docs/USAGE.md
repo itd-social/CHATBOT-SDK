@@ -76,8 +76,6 @@ router.run_polling(state_path=".bot-state.json")
 
 > **Хорошо знать.** Команды живут только внутри SDK, на сервере ИТД они нигде не регистрируются. Старые `@router.on_message` (с аргументами `(event, message)`) и `on_event` тоже работают, но `on_message` нельзя использовать вместе с `message()`. `on_message` выдаёт `DeprecationWarning`, замена ему `message()`; в 1.x метод не удаляется. Общая [политика совместимости и устаревания](../README.md#статус-и-гарантии) описана в README.
 
-Готовый пример: [`examples/commands.py`](../examples/commands.py).
-
 ### Прочтение сообщений
 
 Перед вызовом обработчика бот отмечает входящее сообщение прочитанным, и если отметка не удалась, обработчик не запускается. Это поведение можно изменить:
@@ -165,7 +163,7 @@ except MessageValidationError as error:
 
 Опция доступна у `send_message`, `send_message_to_user` и `edit_message`. Она проверяет первые три ограничения до HTTP-запроса. Нарушение даёт `MessageValidationError`, подкласс `ValueError`; запрет стикеров ссылается на [#17](https://github.com/itd-social/CHATBOT-SDK/issues/17). Текст и сущности не обрезаются и не изменяются. Это проверка лимитов, не полная проверка схемы `entities`: неизвестные типы и поля сохраняются.
 
-`send_formatted`, `send_formatted_to_user`, `ctx.reply`, `ctx.reply_formatted` и `SentMessage.edit` передают опцию основной операции через `**kwargs`. Для файловых и медиа-обёрток опция не добавлена. Пример: [`examples/message_limits.py`](../examples/message_limits.py).
+`send_formatted`, `send_formatted_to_user`, `ctx.reply`, `ctx.reply_formatted` и `SentMessage.edit` передают опцию основной операции через `**kwargs`. Для файловых и медиа-обёрток опция не добавлена.
 
 По умолчанию `validate_limits=False`: прежние запросы с длинным текстом или прямым списком `entities` сохраняются. Конструктор `Text` по-прежнему отдельно проверяет предел в 50 сущностей и выдаёт обычный `ValueError` ещё при сборке. SDK не проверяет предел в байтах; размер только текста можно посчитать как `len(text.encode("utf-8"))`.
 
@@ -319,8 +317,6 @@ with bot.chat_action(chat_id, ChatAction.UPLOAD_VIDEO, progress=0.0) as action:
 
 > **Не видно typing?** Проверьте, не скрыт ли у аккаунта бота статус «онлайн»: из-за этого индикатор может не показываться.
 
-Примеры: [`examples/chat_actions.py`](../examples/chat_actions.py), а в тестовом боте есть `/wait 15` и `/react`.
-
 ## Профили пользователей
 
 ```python
@@ -390,7 +386,7 @@ router = Dispatcher.from_bot(bot, deduplicate=False)  # прежняя обра�
 | `complete(key)` | Запоминает успешную обработку, освобождает резервирование и будит ожидающих |
 | `release(key)` | Освобождает неуспешную попытку и разрешает новую обработку |
 
-Хранилище должно быть потокобезопасным и ограничивать число завершённых записей. Его ошибка выходит из `handle()` в существующую политику `on_error`; после ошибки сохранения обработчик мог уже выполнить свои действия. Сроком жизни внешнего хранилища управляете вы, `Dispatcher.close()` его не очищает. Пример: [`examples/dedup_store.py`](../examples/dedup_store.py).
+Хранилище должно быть потокобезопасным и ограничивать число завершённых записей. Его ошибка выходит из `handle()` в существующую политику `on_error`; после ошибки сохранения обработчик мог уже выполнить свои действия. Сроком жизни внешнего хранилища управляете вы, `Dispatcher.close()` его не очищает.
 
 ### Быстрые обновления и параллельная работа
 
@@ -403,7 +399,7 @@ router = Dispatcher.from_bot(bot, read_mode="background")
 router.run_polling(state_path=".bot-state.json", source="websocket")
 ```
 
-Эти опции убирают ожидание отметки прочтения перед обработчиком и дополнительный GET после сигнала WS. Время сети и ответа сервера остаётся. Чтобы отключить отметки прочтения, передайте `read_mode="off"` при создании диспетчера. Результаты сравнения трёх режимов — в [замерах задержки](PERFORMANCE.md#живая-задержка-ответа).
+Эти опции убирают ожидание отметки прочтения перед обработчиком и дополнительный GET после сигнала WS. Время сети и ответа сервера остаётся. Чтобы отключить отметки прочтения, передайте `read_mode="off"` при создании диспетчера.
 
 В стартовом проекте уже включены HTTP/2, источник WS, фоновое чтение и `chat_queues=True`. Разные чаты обрабатываются параллельно в четырёх потоках, внутри одного чата — по порядку, в том числе между пакетами. В `.env` можно изменить `ITD_WORKERS=4` или отключить чтение через `ITD_READ_MODE=off`. Если все потоки заняты, новые команды ждут освобождения; ограничения буфера описаны в [очередях по чатам](CHAT_QUEUES.md).
 
@@ -549,7 +545,7 @@ except (BlockedError, MessagesClosedError):
 
 Три новых исключения наследуют `APIError`: прежний `except APIError` продолжает работать. У них сохранены `status`, `code`, `errors`, `retry_after`, а в `response` лежит весь разобранный JSON ответа, включая неизвестные поля. Для логов выбирайте код и статус, а не весь ответ. Неизвестный код или `None` по-прежнему дают обычный `APIError`. Ответ 429 сохраняет прежнюю обработку через `RateLimitError` или `UploadQuotaError`.
 
-Коды описаны в [#42](https://github.com/itd-social/CHATBOT-SDK/issues/42); их преобразование в исключения проверено на `MockTransport`, без вызова этих ошибок на живом сервере. Классы не привязаны к непроверенному HTTP-статусу и не включают повтор запроса. Пример: [`examples/api_errors.py`](../examples/api_errors.py).
+Коды описаны в [#42](https://github.com/itd-social/CHATBOT-SDK/issues/42); их преобразование в исключения проверено на `MockTransport`, без вызова этих ошибок на живом сервере. Классы не привязаны к непроверенному HTTP-статусу и не включают повтор запроса.
 
 Области `ip_flood`, `global_flood`, `new_recipients_hour` и `new_recipients_day` читаются отдельно из заголовка `X-RateLimit-Scope` и доступны как `RateLimitError.scope`. Это не значения `error.code`, см. [обработку 429](RATE_LIMITS.md#если-пришёл-429).
 
@@ -561,29 +557,10 @@ except (BlockedError, MessagesClosedError):
 |---|---|
 | [rate_limit_demo](../examples/rate_limit_demo/README.md) | Как работают корзины токенов и паузы после 429, без сети |
 | [formatting_bot](../examples/formatting_bot/README.md) | Форматирование через `Text` |
-| [countdown_bot](../examples/countdown_bot/README.md) | Отправка, правка и удаление своего сообщения |
 | [reactions_bot](../examples/reactions_bot/README.md) | Реакции и событие `reaction` |
 | [media_saver](../examples/media_saver/README.md) | Сохранение вложений |
-| [forward_bot](../examples/forward_bot/README.md) | Пересылка в служебный чат |
-| [subscribers_only](../examples/subscribers_only/README.md) | Команда только для подписчиков |
-| [profile_lookup](../examples/profile_lookup/README.md) | Чтение профиля |
 
-Ещё есть простые `examples/echo.py`, `commands.py` и `chat_actions.py`. Примеры проверяются в `tests/test_examples.py` без сети и токена, живой сервер ими не проверялся.
-
-### Тестовый бот
-
-[`examples/test_bot.py`](../examples/test_bot.py) — интерактивный бот для тестового аккаунта. Он читает все сообщения, но выполняет команды только от пользователя `ITD_TESTER_ID`. Команда `/help` покажет всё, что он умеет, в том числе `/file`, `/download FILE_ID` и `/api METHOD /api/путь [JSON]`.
-
-> **Осторожно.** `/api` может изменять данные от имени бота. Давайте доступ только доверенному тестировщику и используйте тестовый аккаунт.
-
-```sh
-export ITD_TOKEN="ТОКЕН_БЕЗ_BEARER"
-export ITD_SELF_USER_ID="ID_АККАУНТА_БОТА"
-export ITD_TESTER_ID="ID_ТЕСТИРОВЩИКА"
-python examples/test_bot.py
-```
-
-Нужные ID видны в `get_chats()` (`other_user_id` для личного чата). Курсор бот хранит в `.itd-test-bot-cursor`; для другого аккаунта задайте свой `ITD_CURSOR_FILE`. Короткий токен истекает, при 401 нужен новый.
+Простой бот для первого запуска — [echo.py](../examples/echo.py).
 
 ## Проверка SDK
 

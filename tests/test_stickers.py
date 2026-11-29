@@ -2,10 +2,8 @@
 
 import copy
 import json
-import runpy
 import threading
 import types
-from pathlib import Path
 from typing import get_type_hints
 
 import httpx
@@ -206,11 +204,3 @@ def test_known_sticker_enum_is_still_rejected_by_opt_in_validation(operation):
             validate_limits=True,
         )
     assert not transport.requests
-
-
-def test_reading_example_runs_without_account_or_network(capsys):
-    sample = runpy.run_path(
-        str(Path(__file__).resolve().parents[1] / "examples/sticker_reading.py")
-    )
-    sample["main"]()
-    assert "1" in capsys.readouterr().out

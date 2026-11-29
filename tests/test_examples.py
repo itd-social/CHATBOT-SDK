@@ -29,7 +29,7 @@ def no_credentials(monkeypatch):
 
 
 def test_every_example_folder_has_script_and_short_readme():
-    assert len(FOLDERS) >= 8
+    assert len(FOLDERS) == 6
     for folder in FOLDERS:
         script = folder / (folder.name + ".py")
         readme = folder / "README.md"

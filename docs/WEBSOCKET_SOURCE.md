@@ -20,7 +20,7 @@ with Bot.from_env() as bot:
     router.run_polling(state_path=".bot-state.json", **polling)
 ```
 
-Настройте [окружение](ENVIRONMENT.md) перед запуском. Пример приёма сообщений, `presence` и `typing` без ответов и вывода личных данных: [`examples/websocket_source`](../examples/websocket_source/README.md).
+Настройте [окружение](ENVIRONMENT.md) перед запуском.
 
 ## Выберите режим
 

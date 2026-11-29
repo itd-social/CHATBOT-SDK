@@ -220,7 +220,7 @@ Router.from_bot(bot, **kwargs)
 - `request(method, path, params=None, json=None)` — к маршрутам `/api/v1/messenger`.
 - `api_request(method, path, params=None, json=None, content=None, files=None, headers=None, raw=False)` — к путям `/api/` и `/v1/` вашего сервера. Одновременно можно передать только один из `json`, `content`, `files`. `raw=True` вернёт `httpx.Response`. Перенаправления отключены.
 
-Структуры `attachments`, `entities` и `reactions` остаются сырым JSON, а за корректность экспериментальных запросов отвечаете вы. Какие маршруты вообще существуют, смотрите в [списке маршрутов](ROUTE_INVENTORY.md).
+Структуры `attachments`, `entities` и `reactions` остаются сырым JSON, а за корректность экспериментальных запросов отвечаете вы.
 
 ## Поддержка типов
 
@@ -228,7 +228,6 @@ Router.from_bot(bot, **kwargs)
 
 ```sh
 python -m pip install -e ".[dev]"
-python -m mypy itd_bot
 python -m mypy --strict itd_bot
 ```
 
@@ -241,8 +240,6 @@ python -m mypy --strict itd_bot
 `get_chats()` возвращает `ChatsResponse`, `get_chat()` и `create_direct_chat()` — `ChatPayload`, история (`get_messages`, `get_messages_around`) — `MessagesResponse`. Поля чата и страницы взяты из чтения клиентского бандла, остальные схемы — также из кода SDK и автономных тестов. Ответы не преобразуются, дополнительные поля сохраняются.
 
 В проектах с mypy появятся более точные подсказки; прежние аннотации обработчиков и переменных иногда потребуется уточнить. Для неподписанного в схеме поля используйте исходный словарь, например `raw = cast(dict[str, Any], bot.get_chat("CHAT_ID"))` с импортами `Any` и `cast` из `typing`. Это только подсказка анализатору. Существующие значения аргументов принимаются как раньше; `PathLike[Any]` сохраняет прежнюю широту аннотаций путей. Строгая проверка SDK включена в CI.
-
-Пример чтения страницы чатов с аннотациями: [`examples/typed_responses.py`](../examples/typed_responses.py).
 
 ```python
 from itd_bot import MessageContext, UpdatesResponse
