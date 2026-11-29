@@ -141,7 +141,7 @@ def test_poll_websocket_frame_wakes_loop_early(monkeypatch):
     bot.close()
 
 
-def test_poll_websocket_requires_extra(monkeypatch):
+def test_poll_websocket_requires_dependency(monkeypatch):
     bot = Transport().bot()
 
     def missing():
@@ -315,7 +315,7 @@ def test_websocket_events_stop(monkeypatch):
         def settimeout(self, timeout):
             self.timeouts.append(timeout)
 
-        def recv(self):
+        def recv_data(self, control_frame=False):
             stop.set()
             raise websocket.WebSocketTimeoutException()
 

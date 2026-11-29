@@ -164,9 +164,9 @@ def test_websocket_frame_keeps_sticker_entities_without_validation(monkeypatch):
         handshake_response = types.SimpleNamespace(status=101)
         closed = False
 
-        def recv(self):
+        def recv_data(self, control_frame=False):
             stop.set()
-            return json.dumps(raw)
+            return 1, json.dumps(raw)
 
         def settimeout(self, value):
             pass
@@ -180,6 +180,7 @@ def test_websocket_frame_keeps_sticker_entities_without_validation(monkeypatch):
         types.SimpleNamespace(
             create_connection=lambda *args, **kwargs: connection,
             WebSocketTimeoutException=TimeoutError,
+            ABNF=types.SimpleNamespace(OPCODE_CLOSE=8, OPCODE_PING=9, OPCODE_PONG=10),
         ),
     )
     transport = Transport()

@@ -48,7 +48,7 @@ class FakeConnection:
         self.timeouts: list[float] = []
         self.closed = False
 
-    def recv(self):
+    def recv_data(self, control_frame=False):
         if not self.frames:
             raise AssertionError("recv called more often than scripted")
         item = self.frames.pop(0)
@@ -56,7 +56,7 @@ class FakeConnection:
             item = item()
         if isinstance(item, BaseException):
             raise item
-        return item
+        return 1, item
 
     def send(self, data):
         self.sent.append(data)
@@ -80,7 +80,10 @@ class Connector:
 
 
 def install(monkeypatch, connector):
+    from websocket import ABNF
+
     module = types.ModuleType("websocket")
+    module.ABNF = ABNF
     module.WebSocketBadStatusException = BadStatus
     module.WebSocketTimeoutException = SocketTimeout
     module.create_connection = connector
@@ -145,9 +148,9 @@ def test_missing_websocket_extra_is_a_clear_runtime_error(monkeypatch):
     install_websocket(monkeypatch, None)
     transport = Transport()
     bot = transport.bot(token=TOKEN)
-    with pytest.raises(RuntimeError, match=r"itd-chatbot-sdk\[websocket\]"):
+    with pytest.raises(RuntimeError, match=r"websocket-client"):
         next(bot.websocket_events())
-    with pytest.raises(RuntimeError, match=r"itd-chatbot-sdk\[websocket\]"):
+    with pytest.raises(RuntimeError, match=r"websocket-client"):
         ws_module._require_websocket()
     assert transport.requests == []
 

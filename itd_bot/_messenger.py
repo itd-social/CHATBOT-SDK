@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import secrets
+import time
 import uuid
 from collections.abc import Mapping
 from typing import Any, cast
@@ -9,7 +11,6 @@ from typing import Any, cast
 from ._transport import _id, _Transport
 from .actions import ChatAction, _action_body
 from .errors import MessageValidationError, ProtocolError
-from .message_ids import _uuid7
 from .schemas import (
     ChatPayload,
     ChatsResponse,
@@ -39,6 +40,21 @@ def _validate_message_limits(text: str, entities: list[Any] | None) -> None:
                 "Клиент сайта запрещает отправку стикеров; "
                 "см. https://github.com/itd-social/CHATBOT-SDK/issues/17."
             )
+
+
+def _uuid7() -> str:
+    timestamp = time.time_ns() // 1_000_000
+    if not 0 <= timestamp < 1 << 48:
+        raise ValueError("System time cannot be represented as UUIDv7")
+    random = secrets.randbits(74)
+    value = (
+        timestamp << 80
+        | 7 << 76
+        | (random >> 62) << 64
+        | 2 << 62
+        | (random & ((1 << 62) - 1))
+    )
+    return str(uuid.UUID(int=value))
 
 
 def _send_body(

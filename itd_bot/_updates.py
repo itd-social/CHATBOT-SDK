@@ -155,7 +155,7 @@ def poll(
     automatic_websocket = websocket is None
     if automatic_websocket:
         websocket = (
-            transport._owns_client
+            transport.owns_client
             and transport.base_url == "https://xn--d1ah4a.com"
             and source == "poll"
             and (stop is None or not stop.is_set())

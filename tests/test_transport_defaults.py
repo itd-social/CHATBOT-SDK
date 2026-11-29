@@ -41,26 +41,6 @@ def test_owned_client_enables_http2_and_preserves_pool_limits(monkeypatch):
     assert bot._transport._client.is_closed
 
 
-def test_missing_http2_dependency_falls_back_before_any_request(monkeypatch):
-    real_client, calls, requests = httpx.Client, [], []
-
-    def answer(request):
-        requests.append(request)
-        return batch()
-
-    def create(**kwargs):
-        calls.append(kwargs)
-        if kwargs.get("http2"):
-            raise ImportError("h2 unavailable")
-        return real_client(transport=httpx.MockTransport(answer))
-
-    monkeypatch.setattr("itd_bot._transport.httpx.Client", create)
-    with Bot("FICTIONAL_TOKEN"):
-        assert len(calls) == 2 and not requests
-        assert calls[0]["http2"] is True
-        assert not calls[1].get("http2")
-
-
 def test_owned_client_does_not_retry_an_uncertain_write(monkeypatch):
     requests = []
 

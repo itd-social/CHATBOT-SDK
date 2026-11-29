@@ -42,7 +42,7 @@ def websocket_events(
     """
     _require_websocket()
     for attempt in range(_WS_AUTH_RETRIES + 1):
-        access_token, generation = transport._access_state()
+        access_token, generation = transport.access_state()
         try:
             yield from _websocket_events_once(
                 transport, access_token, stop=stop, on_connect=on_connect
@@ -51,7 +51,7 @@ def websocket_events(
         except _WebSocketClosed as exc:
             if (
                 exc.code not in {4001, 4003}
-                or transport._refresh_session is None
+                or not transport.can_refresh
                 or attempt >= _WS_AUTH_RETRIES
             ):
                 raise
@@ -63,7 +63,7 @@ def websocket_events(
             )
             if (stop is not None and stop.is_set()) or pause(stop, 2.0**attempt):
                 return
-            transport._refresh_after_401(access_token, generation)
+            transport.refresh_after_401(access_token, generation)
 
 
 def _websocket_events_once(
@@ -78,7 +78,7 @@ def _websocket_events_once(
     parts = urlsplit(transport.base_url)
     scheme = "wss" if parts.scheme == "https" else "ws"
     url = f"{scheme}://{parts.netloc}{parts.path}/api/v1/messenger/ws?capabilities=chat_settings_v2"
-    transport._rate_limits.acquire("GET", "/api/v1/messenger/ws")
+    transport.limiter.acquire("GET", "/api/v1/messenger/ws")
     try:
         conn = websocket.create_connection(
             url,
@@ -89,7 +89,7 @@ def _websocket_events_once(
         )
     except websocket.WebSocketBadStatusException as exc:
         if exc.status_code == 429:
-            transport._rate_limits.observe(
+            transport.limiter.observe(
                 httpx.Response(
                     429,
                     headers=exc.resp_headers or {},
@@ -116,24 +116,20 @@ def _websocket_events_once(
             timeout = min(5, max(0.1, 5 - (now - last_ping)))
             conn.settimeout(timeout if stop is None else min(timeout, 1.0))
             try:
-                receive = getattr(conn, "recv_data", None)
-                if callable(receive):
-                    opcode, frame = receive(control_frame=True)
-                    if opcode == websocket.ABNF.OPCODE_CLOSE:
-                        code = (
-                            int.from_bytes(frame[:2], "big")
-                            if isinstance(frame, (bytes, bytearray)) and len(frame) >= 2
-                            else None
-                        )
-                        raise _WebSocketClosed(code)
-                    if opcode in {
-                        websocket.ABNF.OPCODE_PING,
-                        websocket.ABNF.OPCODE_PONG,
-                    }:
-                        last_frame = time.monotonic()
-                        continue
-                else:
-                    frame = conn.recv()
+                opcode, frame = conn.recv_data(control_frame=True)
+                if opcode == websocket.ABNF.OPCODE_CLOSE:
+                    code = (
+                        int.from_bytes(frame[:2], "big")
+                        if isinstance(frame, (bytes, bytearray)) and len(frame) >= 2
+                        else None
+                    )
+                    raise _WebSocketClosed(code)
+                if opcode in {
+                    websocket.ABNF.OPCODE_PING,
+                    websocket.ABNF.OPCODE_PONG,
+                }:
+                    last_frame = time.monotonic()
+                    continue
             except websocket.WebSocketTimeoutException:
                 continue
             if frame in (None, "", b""):
@@ -157,7 +153,7 @@ def _require_websocket() -> None:
         import websocket  # noqa: F401
     except ImportError as exc:
         raise RuntimeError(
-            'Install the websocket extra: pip install "itd-chatbot-sdk[websocket]"'
+            "Install websocket-client, a required dependency of itd-chatbot-sdk"
         ) from exc
 
 
@@ -177,7 +173,7 @@ def _websocket_wakeups(
                 if refresh_auth
                 else _websocket_events_once(
                     transport,
-                    transport._access_token(),
+                    transport.access_token(),
                     stop=stop,
                 )
             )

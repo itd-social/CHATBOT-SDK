@@ -823,7 +823,7 @@ def test_get_is_retried_after_transport_error_and_5xx(sleeps):
     bot = make_bot(handler)
     assert bot.api_request("GET", "/api/users/me") == {"ok": 1}
     assert seen == ["GET"] * 3 and sleeps == [0.5, 1.0]
-    assert bot._transport._rate_limits.acquired == ["GET"] * 3
+    assert bot._transport.limiter.acquired == ["GET"] * 3
     bot.close()
 
 
@@ -1042,7 +1042,7 @@ def test_scheduled_refresh_failure_is_not_repeated_by_get_retries(monkeypatch, s
         attempts.append(1)
         raise httpx.ConnectError("refresh down")
 
-    monkeypatch.setattr(bot._transport, "_access_state", failing_refresh)
+    monkeypatch.setattr(bot._transport, "access_state", failing_refresh)
     with pytest.raises(httpx.ConnectError):
         bot.get_chats()
     assert attempts == [1] and sleeps == []

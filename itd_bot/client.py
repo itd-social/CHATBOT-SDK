@@ -32,8 +32,6 @@ from .schemas import (
 from .user import User
 
 _log = logging.getLogger(__name__)
-_NO_RETRY = "_itd_no_retry"
-_WS_AUTH_RETRIES = 3
 
 
 class Bot(_MessengerAPI):

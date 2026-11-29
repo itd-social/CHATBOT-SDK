@@ -68,21 +68,16 @@ class _Transport:
                 max_keepalive_connections=20,
                 keepalive_expiry=60.0,
             )
-            try:
-                self._client = httpx.Client(
-                    http2=True, timeout=timeout, follow_redirects=False, limits=limits
-                )
-            except ImportError:
-                self._client = httpx.Client(
-                    timeout=timeout, follow_redirects=False, limits=limits
-                )
+            self._client = httpx.Client(
+                http2=True, timeout=timeout, follow_redirects=False, limits=limits
+            )
         else:
             self._client = client
-        self._owns_client = client is None
+        self.owns_client = client is None
         self._account_lock = threading.Lock()
         self._account_cache: tuple[str, str | None, str] | None = None
         self._fallback_account: str | None = None
-        self._rate_limits = (
+        self.limiter = (
             limiter
             if limiter is not None
             else default_limiter(f"{parts.scheme.lower()}://{parts.netloc.lower()}")
@@ -95,13 +90,13 @@ class _Transport:
                     base_url=self.base_url,
                     session_path=session_path,
                     access_token=token,
-                    rate_limits=self._rate_limits,
+                    rate_limits=self.limiter,
                 )
                 if refresh_token is not None
                 else None
             )
         except Exception:
-            if self._owns_client:
+            if self.owns_client:
                 self._client.close()
             raise
 
@@ -109,7 +104,7 @@ class _Transport:
         # Without a refresh session the constructor guarantees a bearer token.
         return cast(str, self._token)
 
-    def _access_token(self) -> str:
+    def access_token(self) -> str:
         if self._refresh_session is not None:
             return self._refresh_session.get_access_token()
         return self._static_token()
@@ -142,17 +137,21 @@ class _Transport:
             self._account_cache = (access_token, session_subject, key)
             return key
 
-    def _access_state(self) -> tuple[str, int]:
+    def access_state(self) -> tuple[str, int]:
         if self._refresh_session is not None:
             return self._refresh_session.get_access_state()
         return self._static_token(), 0
+
+    @property
+    def can_refresh(self) -> bool:
+        return self._refresh_session is not None
 
     @property
     def refresh_count(self) -> int:
         return self._refresh_session.refresh_count if self._refresh_session else 0
 
     def close(self) -> None:
-        if self._owns_client:
+        if self.owns_client:
             self._client.close()
 
     def set_token(self, token: str) -> None:
@@ -179,7 +178,7 @@ class _Transport:
             method, "/api/v1/messenger" + path, params=params, json=json
         )
 
-    def _refresh_after_401(self, rejected: str, generation: int) -> str:
+    def refresh_after_401(self, rejected: str, generation: int) -> str:
         assert self._refresh_session is not None
         try:
             return self._refresh_session.refresh_after_401(rejected, generation)
@@ -279,13 +278,13 @@ class _Transport:
             if isinstance(message_ids, list):
                 cost = max(1, len(message_ids))
         try:
-            access_token, generation = self._access_state()
+            access_token, generation = self.access_state()
         except Exception as exc:
             # A scheduled refresh is a write too: do not repeat it with the GET.
             setattr(exc, _NO_RETRY, True)
             raise
         account = self._account_key(access_token)
-        self._rate_limits.acquire(method, path, cost=cost, account=account)
+        self.limiter.acquire(method, path, cost=cost, account=account)
         headers.update(
             {
                 "Authorization": "Bearer " + access_token,
@@ -302,17 +301,17 @@ class _Transport:
             follow_redirects=False,
             headers=headers,
         )
-        self._rate_limits.observe(response, method, path, account=account)
+        self.limiter.observe(response, method, path, account=account)
         if (
             response.status_code == 401
             and self._refresh_session is not None
             and files is None
             and not path.startswith("/api/v1/auth/")
         ):
-            headers["Authorization"] = "Bearer " + self._refresh_after_401(
+            headers["Authorization"] = "Bearer " + self.refresh_after_401(
                 access_token, generation
             )
-            self._rate_limits.acquire(method, path, cost=cost, account=account)
+            self.limiter.acquire(method, path, cost=cost, account=account)
             response = self._client.request(
                 method,
                 self.base_url + path,
@@ -322,7 +321,7 @@ class _Transport:
                 follow_redirects=False,
                 headers=headers,
             )
-            self._rate_limits.observe(response, method, path, account=account)
+            self.limiter.observe(response, method, path, account=account)
         if response.is_success and raw:
             return response
         try:
@@ -355,11 +354,11 @@ class _Transport:
         with httpx.Client(
             follow_redirects=False, timeout=30.0, trust_env=False
         ) as client:
-            self._rate_limits.acquire("GET", path)
+            self.limiter.acquire("GET", path)
             with client.stream("GET", url) as response:
                 if response.status_code == 429:
                     response.read()
-                    self._rate_limits.observe(response, "GET", path)
+                    self.limiter.observe(response, "GET", path)
                 response.raise_for_status()
                 with target.open("xb") as output:
                     try:
@@ -378,13 +377,13 @@ class _Transport:
         renew: Callable[[], None],
     ) -> bytes | Path:
         renew()
-        access_token, generation = self._access_state()
+        access_token, generation = self.access_state()
         headers = {
             "Authorization": "Bearer " + access_token,
             "X-Requested-With": "XMLHttpRequest",
         }
         for attempt in range(2):
-            self._rate_limits.acquire("GET", resolved.path)
+            self.limiter.acquire("GET", resolved.path)
             with self._client.stream(
                 "GET", resolved.geturl(), headers=headers, follow_redirects=False
             ) as response:
@@ -396,11 +395,11 @@ class _Transport:
                     response.close()
                     self._refresh_session.refresh_after_401(access_token, generation)
                     renew()
-                    headers["Authorization"] = "Bearer " + self._access_token()
+                    headers["Authorization"] = "Bearer " + self.access_token()
                     continue
                 if response.status_code == 429:
                     response.read()
-                    self._rate_limits.observe(response, "GET", resolved.path)
+                    self.limiter.observe(response, "GET", resolved.path)
                 return _read_download(response, destination)
         raise ProtocolError("File download failed")
 

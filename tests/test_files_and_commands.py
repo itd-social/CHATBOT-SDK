@@ -198,8 +198,8 @@ def test_websocket_event_and_cleanup(monkeypatch):
         def settimeout(self, timeout):
             pass
 
-        def recv(self):
-            return '{"type":"presence","user_id":"u","online":true}'
+        def recv_data(self, control_frame=False):
+            return 1, '{"type":"presence","user_id":"u","online":true}'
 
         def close(self):
             self.closed = True
