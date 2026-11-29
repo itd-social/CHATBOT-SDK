@@ -85,7 +85,7 @@ def test_missing_id_is_generated_once_per_send(method):
 )
 def test_explicit_ids_keep_their_previous_wire_form(monkeypatch, method, explicit):
     monkeypatch.setattr(
-        "itd_bot.client._uuid7", lambda: pytest.fail("explicit ID was replaced")
+        "itd_bot._messenger._uuid7", lambda: pytest.fail("explicit ID was replaced")
     )
     transport = Transport(httpx.Response(201, json={"message_id": "m"}))
     getattr(transport.bot(), method)("target", "hello", client_message_id=explicit)
@@ -155,7 +155,7 @@ def test_file_id_is_generated_after_upload_has_finished(monkeypatch):
         assert len(transport.requests) == 3
         return "018bcfe5-6800-7000-8000-000000000001"
 
-    monkeypatch.setattr("itd_bot.client._uuid7", generated)
+    monkeypatch.setattr("itd_bot._messenger._uuid7", generated)
     transport.bot().send_file("chat", b"data", filename="example.txt")
     assert sent_json(transport.requests[-1]) == {
         "text": "",

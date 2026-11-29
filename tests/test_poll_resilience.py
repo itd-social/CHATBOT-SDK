@@ -20,7 +20,7 @@ from itd_bot import (
     UploadQuotaError,
     polling,
 )
-from itd_bot.client import _run_by_chat
+from itd_bot._updates import _run_by_chat
 
 
 class Stop(Exception):
