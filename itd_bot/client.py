@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import hashlib
 import logging
 import os
 import threading
@@ -10,7 +9,6 @@ from collections import deque
 from collections.abc import Callable, Iterator, Mapping
 from pathlib import Path
 from typing import Any, cast
-from urllib.parse import urlsplit
 
 import httpx
 
@@ -21,7 +19,6 @@ from ._updates import _EventRunner as _EventRunner
 from ._updates import _run_by_chat as _run_by_chat
 from ._websocket import _WebSocketClosed as _WebSocketClosed
 from .actions import ChatAction, ChatActionHandle, ProgressSource, _action_body
-from .auth import RefreshSession, _claims
 from .environment import _environment_options
 from .errors import APIError as APIError
 from .errors import MessageValidationError
@@ -34,7 +31,7 @@ from .polling import (
     pause,
 )
 from .post import Post
-from .rate_limits import RateLimiter, default_limiter
+from .rate_limits import RateLimiter
 from .schemas import (
     ChatPayload,
     ChatsResponse,
@@ -126,67 +123,24 @@ class Bot:
         self._protocol_lock = threading.Lock()
         self._poll_options: dict[str, Any] = {}
         self._dispatcher_options: dict[str, Any] = {}
-        if token is None and refresh_token is None:
-            raise ValueError("A bearer token or refresh token is required")
-        if token is not None and (not token or "\n" in token or "\r" in token):
-            raise ValueError("A valid bearer token is required")
-        parts = urlsplit(base_url)
-        if (
-            parts.scheme not in {"https", "http"}
-            or not parts.netloc
-            or parts.query
-            or parts.fragment
-        ):
-            raise ValueError("base_url must be an http(s) origin or base path")
-        if isinstance(get_retries, bool) or not isinstance(get_retries, int):
-            raise ValueError("get_retries must be a non-negative integer")
-        if get_retries < 0:
-            raise ValueError("get_retries must be a non-negative integer")
-        self._get_retries = get_retries
-        self._token = token
-        self.base_url = base_url.rstrip("/")
-        if client is None:
-            limits = httpx.Limits(
-                max_connections=100,
-                max_keepalive_connections=20,
-                keepalive_expiry=60.0,
-            )
-            try:
-                self._client = httpx.Client(
-                    http2=True, timeout=timeout, follow_redirects=False, limits=limits
-                )
-            except ImportError:
-                self._client = httpx.Client(
-                    timeout=timeout, follow_redirects=False, limits=limits
-                )
-        else:
-            self._client = client
-        self._owns_client = client is None
-        self._account_lock = threading.Lock()
-        self._account_cache: tuple[str, str | None, str] | None = None
-        self._fallback_account: str | None = None
-        self._rate_limits = (
-            limiter
-            if limiter is not None
-            else default_limiter(f"{parts.scheme.lower()}://{parts.netloc.lower()}")
+        self._transport = _transport._Transport(
+            token,
+            base_url=base_url,
+            timeout=timeout,
+            client=client,
+            refresh_token=refresh_token,
+            session_path=session_path,
+            limiter=limiter,
+            get_retries=get_retries,
         )
-        try:
-            self._refresh_session = (
-                RefreshSession(
-                    refresh_token,
-                    client=self._client,
-                    base_url=self.base_url,
-                    session_path=session_path,
-                    access_token=token,
-                    rate_limits=self._rate_limits,
-                )
-                if refresh_token is not None
-                else None
-            )
-        except Exception:
-            if self._owns_client:
-                self._client.close()
-            raise
+
+    @property
+    def base_url(self) -> str:
+        return self._transport.base_url
+
+    @base_url.setter
+    def base_url(self, value: str) -> None:
+        self._transport.base_url = value
 
     @classmethod
     def from_refresh_token(cls, refresh_token: str, **kwargs: Any) -> Bot:
@@ -214,51 +168,9 @@ class Bot:
         """A copy of the nonsecret read_mode setting read by from_env."""
         return self._dispatcher_options.copy()
 
-    def _static_token(self) -> str:
-        # Without a refresh session the constructor guarantees a bearer token.
-        return cast(str, self._token)
-
-    def _access_token(self) -> str:
-        if self._refresh_session is not None:
-            return self._refresh_session.get_access_token()
-        return self._static_token()
-
-    def _account_key(self, access_token: str) -> str:
-        """Stable opaque account key for rate-limit buckets; never the token itself.
-
-        Uses the account ID (JWT sub) the session or token carries, hashed;
-        otherwise a random key unique to this instance.
-        """
-        session_subject = (
-            self._refresh_session.subject if self._refresh_session else None
-        )
-        with self._account_lock:
-            cached = self._account_cache
-            if (
-                cached is not None
-                and cached[0] == access_token
-                and cached[1] == session_subject
-            ):
-                return cached[2]
-            subject = session_subject or _claims(access_token).get("sub")
-            if isinstance(subject, str) and subject:
-                digest = hashlib.sha256(b"itd-account:" + subject.encode("utf-8"))
-                key = "sub:" + digest.hexdigest()[:24]
-            else:
-                if self._fallback_account is None:
-                    self._fallback_account = "bot:" + uuid.uuid4().hex
-                key = self._fallback_account
-            self._account_cache = (access_token, session_subject, key)
-            return key
-
-    def _access_state(self) -> tuple[str, int]:
-        if self._refresh_session is not None:
-            return self._refresh_session.get_access_state()
-        return self._static_token(), 0
-
     @property
     def refresh_count(self) -> int:
-        return self._refresh_session.refresh_count if self._refresh_session else 0
+        return self._transport.refresh_count
 
     def __enter__(self) -> Bot:
         return self
@@ -267,15 +179,10 @@ class Bot:
         self.close()
 
     def close(self) -> None:
-        if self._owns_client:
-            self._client.close()
+        self._transport.close()
 
     def set_token(self, token: str) -> None:
-        if not token or "\n" in token or "\r" in token:
-            raise ValueError("A valid bearer token is required")
-        if self._refresh_session is not None:
-            self._refresh_session.set_access_token(token)
-        self._token = token
+        self._transport.set_token(token)
 
     def request(
         self,
@@ -285,14 +192,7 @@ class Bot:
         params: Mapping[str, Any] | None = None,
         json: Any = None,
     ) -> Any:
-        """Call a relative messenger endpoint."""
-        if not path.startswith("/") or path.startswith("//"):
-            raise ValueError(
-                "path must be a relative messenger endpoint starting with /"
-            )
-        return self.api_request(
-            method, "/api/v1/messenger" + path, params=params, json=json
-        )
+        return self._transport.request(method, path, params=params, json=json)
 
     def api_request(
         self,
@@ -307,33 +207,7 @@ class Bot:
         raw: bool = False,
     ) -> Any:
         """Call an API path on the configured origin, including experimental endpoints."""
-        return _transport.api_request(
-            self,
-            method,
-            path,
-            params=params,
-            json=json,
-            content=content,
-            files=files,
-            headers=headers,
-            raw=raw,
-            sleep=time.sleep,
-        )
-
-    def _api_request_once(
-        self,
-        method: str,
-        path: str,
-        *,
-        params: Mapping[str, Any] | None,
-        json: Any,
-        content: bytes | None,
-        files: Any,
-        headers: dict[str, str],
-        raw: bool,
-    ) -> Any:
-        return _transport._api_request_once(
-            self,
+        return self._transport.api_request(
             method,
             path,
             params=params,
@@ -345,13 +219,7 @@ class Bot:
         )
 
     def _refresh_after_401(self, rejected: str, generation: int) -> str:
-        assert self._refresh_session is not None
-        try:
-            return self._refresh_session.refresh_after_401(rejected, generation)
-        except Exception as exc:
-            # Refresh is a write: its failure must not trigger a GET retry.
-            setattr(exc, _NO_RETRY, True)
-            raise
+        return self._transport._refresh_after_401(rejected, generation)
 
     def upload_file(
         self,

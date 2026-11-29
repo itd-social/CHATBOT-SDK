@@ -183,7 +183,7 @@ def test_every_rate_field_uses_its_existing_type(field, monkeypatch):
     monkeypatch.setenv("ITD_TOKEN", "fictional-token")
     monkeypatch.setenv("ITD_RATE_" + field.upper(), value)
     bot = Bot.from_env(client=Transport().client())
-    assert getattr(bot._rate_limits.config, field) == expected
+    assert getattr(bot._transport._rate_limits.config, field) == expected
     assert set(RATE_VALUES) == {item.name for item in fields(RateLimitConfig)}
 
 
@@ -192,21 +192,25 @@ def test_none_request_budget_and_true_boolean_are_explicit(monkeypatch):
     monkeypatch.setenv("ITD_RATE_REQUESTS_PER_MINUTE", " None ")
     monkeypatch.setenv("ITD_RATE_WAIT", "TRUE")
     bot = Bot.from_env(client=Transport().client())
-    assert bot._rate_limits.config.requests_per_minute is None
-    assert bot._rate_limits.config.wait is True
+    assert bot._transport._rate_limits.config.requests_per_minute is None
+    assert bot._transport._rate_limits.config.wait is True
 
 
 def test_default_shared_limiter_and_explicit_override_are_preserved(monkeypatch):
     monkeypatch.setenv("ITD_TOKEN", "fictional-token")
     shared = RateLimiter(RateLimitConfig(enabled=False))
-    monkeypatch.setattr("itd_bot.client.default_limiter", lambda origin: shared)
-    assert Bot.from_env(client=Transport().client())._rate_limits is shared
+    monkeypatch.setattr("itd_bot._transport.default_limiter", lambda origin: shared)
+    assert Bot.from_env(client=Transport().client())._transport._rate_limits is shared
     monkeypatch.setenv("ITD_RATE_SEND_INTERVAL", "invalid-private-value")
     assert (
-        Bot.from_env(client=Transport().client(), limiter=shared)._rate_limits is shared
+        Bot.from_env(
+            client=Transport().client(), limiter=shared
+        )._transport._rate_limits
+        is shared
     )
     assert (
-        Bot.from_env(client=Transport().client(), limiter=None)._rate_limits is shared
+        Bot.from_env(client=Transport().client(), limiter=None)._transport._rate_limits
+        is shared
     )
 
 
@@ -235,7 +239,7 @@ def test_bad_settings_fail_safely_before_client_creation(
     monkeypatch.setenv("ITD_TOKEN", "fictional-private-access")
     monkeypatch.setenv(name, value)
     monkeypatch.setattr(
-        "itd_bot.client.httpx.Client",
+        "itd_bot._transport.httpx.Client",
         lambda **kwargs: pytest.fail("client created too early"),
     )
     with pytest.raises(ValueError, match=name) as caught:

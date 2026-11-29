@@ -38,7 +38,7 @@ def test_poll_pauses_only_after_empty_batch(monkeypatch):
         raise Stop
 
     monkeypatch.setattr(bot, "get_updates", updates)
-    monkeypatch.setattr("itd_bot.client.time.sleep", sleep)
+    monkeypatch.setattr("itd_bot._transport.time.sleep", sleep)
     with pytest.raises(Stop):
         bot.poll(0, lambda event: None, on_checkpoint=checkpoints.append)
     assert calls == [0, 1, 2]
@@ -60,7 +60,7 @@ def test_poll_pauses_when_cursor_does_not_advance(monkeypatch):
         raise Stop
 
     monkeypatch.setattr(bot, "get_updates", updates)
-    monkeypatch.setattr("itd_bot.client.time.sleep", sleep)
+    monkeypatch.setattr("itd_bot._transport.time.sleep", sleep)
     with pytest.raises(Stop):
         bot.poll(7, lambda event: None)
     assert calls == [7] and sleeps == [(2.0, 1)]
@@ -105,7 +105,7 @@ def test_owned_client_keeps_connections_alive_for_a_minute(monkeypatch):
         created.append(kwargs)
         return real_client(**kwargs)
 
-    monkeypatch.setattr("itd_bot.client.httpx.Client", make_client)
+    monkeypatch.setattr("itd_bot._transport.httpx.Client", make_client)
     Bot("fake").close()
     assert created[0]["limits"].keepalive_expiry == 60.0
 

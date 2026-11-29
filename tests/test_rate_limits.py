@@ -115,7 +115,7 @@ def test_poll_retries_fetch_but_never_replays_handler(monkeypatch):
         raise RateLimitError(retry_after_seconds=4)
 
     monkeypatch.setattr(bot, "get_updates", updates)
-    monkeypatch.setattr("itd_bot.client.time.sleep", sleeps.append)
+    monkeypatch.setattr("itd_bot._transport.time.sleep", sleeps.append)
     with pytest.raises(RateLimitError) as exc:
         bot.poll(1, handler, on_error=lambda error, event: ErrorAction.STOP)
     assert exc.value.retry_after_seconds == 4

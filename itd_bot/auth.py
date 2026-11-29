@@ -17,7 +17,7 @@ from urllib.parse import urlsplit
 import httpx
 
 from .errors import APIError as APIError
-from .errors import ProtocolError, SessionStorageError, _api_error
+from .errors import ProtocolError, SessionStorageError, _api_error, _error_detail
 from .rate_limits import RateLimitState
 
 
@@ -211,9 +211,7 @@ class RefreshSession:
                 payload = response.json()
             except ValueError:
                 payload = None
-            detail = payload.get("error", payload) if isinstance(payload, dict) else {}
-            if not isinstance(detail, dict):
-                detail = {}
+            detail = _error_detail(payload)
             raise _api_error(
                 response.status_code,
                 "Session refresh failed",

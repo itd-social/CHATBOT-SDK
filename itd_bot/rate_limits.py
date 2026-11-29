@@ -14,7 +14,7 @@ from urllib.parse import unquote
 
 import httpx
 
-from .errors import RateLimitError, UploadQuotaError
+from .errors import RateLimitError, UploadQuotaError, _error_detail
 
 _ROUTE_TEMPLATES = (
     ("POST", "/api/v1/messenger/chats/{chat}/messages/delete-for-all"),
@@ -177,9 +177,7 @@ class RateLimitState:
             body = response.json()
         except ValueError:
             body = {}
-        detail = body.get("error", body) if isinstance(body, dict) else {}
-        if not isinstance(detail, dict):
-            detail = {}
+        detail = _error_detail(body)
         method, path = self._key(method, path)
         is_message = method == "POST" and re.search(
             r"/messenger/(?:chats|users)/[^/]+/messages$", path

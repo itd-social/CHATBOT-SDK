@@ -822,7 +822,7 @@ def test_get_is_retried_after_transport_error_and_5xx(sleeps):
     bot = make_bot(handler)
     assert bot.api_request("GET", "/api/users/me") == {"ok": 1}
     assert seen == ["GET"] * 3 and sleeps == [0.5, 1.0]
-    assert bot._rate_limits.acquired == ["GET"] * 3
+    assert bot._transport._rate_limits.acquired == ["GET"] * 3
     bot.close()
 
 
@@ -930,7 +930,7 @@ def test_refresh_does_not_use_up_get_attempts(sleeps):
     bot = make_bot(
         handler, refresh_token="refresh-value", session_path=None, get_retries=1
     )
-    session = bot._refresh_session
+    session = bot._transport._refresh_session
 
     def refresh(rejected, generation):
         session._access_token, session._generation = "fresh", generation + 1
@@ -956,7 +956,7 @@ def test_failed_refresh_is_not_repeated(sleeps):
         raise APIError(503, "Session refresh failed")
 
     bot = make_bot(handler, refresh_token="refresh-value", session_path=None)
-    bot._refresh_session.refresh_after_401 = refresh
+    bot._transport._refresh_session.refresh_after_401 = refresh
     with pytest.raises(APIError) as info:
         bot.api_request("GET", "/api/users/me")
     assert info.value.status == 503 and len(count) == 1 and refreshes == [1]
@@ -992,7 +992,7 @@ def test_downloads_are_not_repeated(monkeypatch, sleeps, tmp_path):
 
     real = httpx.Client
     monkeypatch.setattr(
-        "itd_bot.client.httpx.Client",
+        "itd_bot._transport.httpx.Client",
         lambda **kwargs: real(transport=httpx.MockTransport(banner_handler)),
     )
     with pytest.raises(httpx.ConnectError):
@@ -1041,7 +1041,7 @@ def test_scheduled_refresh_failure_is_not_repeated_by_get_retries(monkeypatch, s
         attempts.append(1)
         raise httpx.ConnectError("refresh down")
 
-    monkeypatch.setattr(bot, "_access_state", failing_refresh)
+    monkeypatch.setattr(bot._transport, "_access_state", failing_refresh)
     with pytest.raises(httpx.ConnectError):
         bot.get_chats()
     assert attempts == [1] and sleeps == []

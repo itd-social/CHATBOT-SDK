@@ -27,7 +27,7 @@ def owned_bot(monkeypatch, answer, **options):
         calls.append(kwargs)
         return real_client(transport=httpx.MockTransport(answer))
 
-    monkeypatch.setattr("itd_bot.client.httpx.Client", create)
+    monkeypatch.setattr("itd_bot._transport.httpx.Client", create)
     return Bot("FICTIONAL_TOKEN", **options), calls
 
 
@@ -38,7 +38,7 @@ def test_owned_client_enables_http2_and_preserves_pool_limits(monkeypatch):
     assert (limits.max_connections, limits.max_keepalive_connections) == (100, 20)
     assert limits.keepalive_expiry == 60
     bot.close()
-    assert bot._client.is_closed
+    assert bot._transport._client.is_closed
 
 
 def test_missing_http2_dependency_falls_back_before_any_request(monkeypatch):
@@ -54,7 +54,7 @@ def test_missing_http2_dependency_falls_back_before_any_request(monkeypatch):
             raise ImportError("h2 unavailable")
         return real_client(transport=httpx.MockTransport(answer))
 
-    monkeypatch.setattr("itd_bot.client.httpx.Client", create)
+    monkeypatch.setattr("itd_bot._transport.httpx.Client", create)
     with Bot("FICTIONAL_TOKEN"):
         assert len(calls) == 2 and not requests
         assert calls[0]["http2"] is True

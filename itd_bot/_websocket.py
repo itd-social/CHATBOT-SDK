@@ -43,7 +43,7 @@ def websocket_events(
     """
     self._require_websocket()
     for attempt in range(_WS_AUTH_RETRIES + 1):
-        access_token, generation = self._access_state()
+        access_token, generation = self._transport._access_state()
         try:
             if on_connect is None:
                 yield from self._websocket_events_once(access_token, stop=stop)
@@ -59,7 +59,7 @@ def websocket_events(
         except _WebSocketClosed as exc:
             if (
                 exc.code not in {4001, 4003}
-                or self._refresh_session is None
+                or self._transport._refresh_session is None
                 or attempt >= _WS_AUTH_RETRIES
             ):
                 raise
@@ -87,7 +87,7 @@ def _websocket_events_once(
     parts = urlsplit(self.base_url)
     scheme = "wss" if parts.scheme == "https" else "ws"
     url = f"{scheme}://{parts.netloc}{parts.path}/api/v1/messenger/ws?capabilities=chat_settings_v2"
-    self._rate_limits.acquire("GET", "/api/v1/messenger/ws")
+    self._transport._rate_limits.acquire("GET", "/api/v1/messenger/ws")
     try:
         conn = websocket.create_connection(
             url,
@@ -98,7 +98,7 @@ def _websocket_events_once(
         )
     except websocket.WebSocketBadStatusException as exc:
         if exc.status_code == 429:
-            self._rate_limits.observe(
+            self._transport._rate_limits.observe(
                 httpx.Response(
                     429,
                     headers=exc.resp_headers or {},
@@ -185,7 +185,7 @@ def _websocket_wakeups(
                 if refresh_auth
                 else _websocket_events_once(
                     self,
-                    self._access_token(),
+                    self._transport._access_token(),
                     stop=stop,
                     monotonic=time.monotonic,
                 )

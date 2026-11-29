@@ -179,7 +179,7 @@ def poll(
         from .client import Bot
 
         websocket = (
-            self._owns_client
+            self._transport._owns_client
             and self.base_url == "https://xn--d1ah4a.com"
             and source == "poll"
             and getattr(self.get_updates, "__func__", None) is Bot.get_updates
