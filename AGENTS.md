@@ -18,7 +18,8 @@
 
 ## Как устроен проект
 
-- `itd_bot/client.py`: синхронный клиент `Bot`, методы API, события, файлы.
+- `itd_bot/client.py` объединяет публичный `Bot` и методы из `_messenger.py`.
+- `_transport.py` обслуживает HTTP, `_files.py` готовит загрузки. `_updates.py`, `_websocket.py`, `_ws_source.py` и `chat_queues.py` отвечают за события.
 - `auth.py`: обновление токена и сохранение refresh-cookie.
 - `dispatcher.py`: команды и события. `formatting.py`: сущности форматирования. `errors.py`, `rate_limits.py`: ошибки и паузы.
 - `examples/`: примеры. `tests/`: автономные тесты с подменой HTTP. `.github/workflows/`: CI и релизы. `pyproject.toml`: зависимости и версия.
