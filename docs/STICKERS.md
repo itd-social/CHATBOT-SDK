@@ -12,7 +12,7 @@ for entity in message_stickers(sample):
     sticker_id = entity.get("sticker_id")
 ```
 
-Это подставной JSON. Работающий автономный пример: [`examples/sticker_reading.py`](../examples/sticker_reading.py).
+Это подставной JSON.
 
 ## Выберите входящее сообщение
 

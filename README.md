@@ -83,14 +83,10 @@ python -m itd_bot init my-bot
 |---|---|
 | [rate_limit_demo](examples/rate_limit_demo/README.md) | Корзины токенов и паузы после 429, без сети |
 | [formatting_bot](examples/formatting_bot/README.md) | Форматирование через `Text` |
-| [countdown_bot](examples/countdown_bot/README.md) | Отправка, правка и удаление своего сообщения |
 | [reactions_bot](examples/reactions_bot/README.md) | Реакции и событие `reaction` |
 | [media_saver](examples/media_saver/README.md) | Сохранение вложений |
-| [forward_bot](examples/forward_bot/README.md) | Пересылка в служебный чат |
-| [subscribers_only](examples/subscribers_only/README.md) | Команда только для подписчиков |
-| [profile_lookup](examples/profile_lookup/README.md) | Чтение профиля |
 
-Рядом лежат простые `examples/echo.py`, `commands.py` и `chat_actions.py`.
+Простой бот для первого запуска — [echo.py](examples/echo.py).
 
 ## Участие в разработке
 

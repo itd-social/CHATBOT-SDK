@@ -12,7 +12,6 @@ python -m pip install itd-chatbot-sdk
 
 Сначала убедитесь, что в проекте нет секретов:
 
-- в `examples/refresh_test_bot.py` не осталось токена;
 - файлы `.itd-session.json`, `.itd-refresh-session.json`, `.env`, курсоры, `.venv` и `.bundle` не попадут в коммит (стандартные пути уже в `.gitignore`, свои добавьте сами).
 
 Если Git ещё не настроен:

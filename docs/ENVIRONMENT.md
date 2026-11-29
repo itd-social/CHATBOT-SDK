@@ -56,10 +56,16 @@ bot = Bot.from_env(session_path=None)  # Не сохранять refresh-cookie 
 python -m pip install "itd-chatbot-sdk[env]"
 ```
 
-Скопируйте [`.env.example`](../.env.example) в `.env`, заполните один токен и запустите [пример](../examples/bot_env.py):
+Скопируйте [`.env.example`](../.env.example) в `.env` и заполните один токен.
 
-```sh
-python examples/bot_env.py
+```python
+from dotenv import load_dotenv
+
+from itd_bot import Bot
+
+load_dotenv(".env", override=False)
+with Bot.from_env() as bot:
+    print(bot.get_me().username)
 ```
 
 В примере выполняется `load_dotenv(".env", override=False)` до `Bot.from_env()`. Уже установленные переменные окружения имеют приоритет. Это явное действие приложения; импорт SDK и сам `from_env()` файлы `.env` не ищут и не читают. Правила загрузки описаны в [документации python-dotenv](https://bbc2.github.io/python-dotenv/).

@@ -2,8 +2,6 @@
 
 import copy
 import json
-import runpy
-from pathlib import Path
 
 import httpx
 import pytest
@@ -227,20 +225,3 @@ def test_error_has_the_documented_import_path_and_value_error_parent():
     from itd_bot.errors import MessageValidationError as Error
 
     assert Error is MessageValidationError and issubclass(Error, ValueError)
-
-
-def test_example_sends_valid_text_and_explains_local_failure_without_private_text(
-    capsys,
-):
-    example = runpy.run_path(
-        str(Path(__file__).resolve().parents[1] / "examples/message_limits.py")
-    )
-    transport = Transport(httpx.Response(201, json={"message_id": "sent-1"}))
-    bot = transport.bot()
-    assert example["send_checked"](bot, "chat-1", "hello") == {"message_id": "sent-1"}
-    assert (
-        example["send_checked"](bot, "chat-1", "fictional-private-text" * 4096) is None
-    )
-    assert len(transport.requests) == 1
-    output = capsys.readouterr().out
-    assert "4096" in output and "fictional-private-text" not in output

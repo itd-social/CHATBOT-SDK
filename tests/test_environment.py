@@ -1,13 +1,11 @@
 """Environment configuration is explicit, typed and free of credential output."""
 
 import builtins
-import importlib.util
 import os
 import subprocess
 import sys
 import traceback
 from dataclasses import fields
-from pathlib import Path
 
 import httpx
 import pytest
@@ -268,21 +266,6 @@ def test_sdk_does_not_load_dotenv_automatically(monkeypatch, tmp_path):
     assert Bot.from_env(client=Transport().client()).poll_options == {}
 
 
-def load_example():
-    path = Path(__file__).resolve().parents[1] / "examples/bot_env.py"
-    spec = importlib.util.spec_from_file_location("bot_env_example", path)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
-
-
-def test_env_example_imports_without_dotenv_and_explains_missing_extra(monkeypatch):
-    monkeypatch.setitem(sys.modules, "dotenv", None)
-    module = load_example()
-    with pytest.raises(SystemExit, match=r"itd-chatbot-sdk\[env\]"):
-        module.main()
-
-
 def test_real_dotenv_is_explicit_and_system_environment_wins(monkeypatch, tmp_path):
     pytest.importorskip("dotenv")
     monkeypatch.chdir(tmp_path)
@@ -292,26 +275,12 @@ def test_real_dotenv_is_explicit_and_system_environment_wins(monkeypatch, tmp_pa
     )
     monkeypatch.setenv("ITD_TOKEN", "fictional-system-token")
     transport = Transport(httpx.Response(200, json={"id": "self", "username": "bot"}))
-    factory = Bot.from_env
-    monkeypatch.setattr(
-        Bot,
-        "from_env",
-        classmethod(
-            lambda cls, **kwargs: factory(
-                client=transport.client(), base_url=BASE, **kwargs
-            )
-        ),
-    )
-    calls = []
-    monkeypatch.setattr(
-        Dispatcher,
-        "run_polling",
-        lambda self, **kwargs: calls.append((self.read_mode, kwargs)),
-    )
-    load_example().main()
-    assert calls == [
-        ("off", {"state_path": ".bot-state.json", "workers": 3, "interval": 5.0})
-    ]
+    dotenv = pytest.importorskip("dotenv")
+    dotenv.load_dotenv(".env", override=False)
+    with Bot.from_env(client=transport.client(), base_url=BASE) as bot:
+        dispatcher = Dispatcher.from_bot(bot, **bot.dispatcher_options)
+        assert dispatcher.read_mode == "off"
+        assert bot.poll_options == {"workers": 3, "interval": 5.0}
     assert (
         transport.requests[0].headers["Authorization"]
         == "Bearer fictional-system-token"

@@ -242,8 +242,6 @@ python -m mypy --strict itd_bot
 
 В проектах с mypy появятся более точные подсказки; прежние аннотации обработчиков и переменных иногда потребуется уточнить. Для неподписанного в схеме поля используйте исходный словарь, например `raw = cast(dict[str, Any], bot.get_chat("CHAT_ID"))` с импортами `Any` и `cast` из `typing`. Это только подсказка анализатору. Существующие значения аргументов принимаются как раньше; `PathLike[Any]` сохраняет прежнюю широту аннотаций путей. Строгая проверка SDK включена в CI.
 
-Пример чтения страницы чатов с аннотациями: [`examples/typed_responses.py`](../examples/typed_responses.py).
-
 ```python
 from itd_bot import MessageContext, UpdatesResponse
 

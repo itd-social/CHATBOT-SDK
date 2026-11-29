@@ -34,4 +34,4 @@ SDK уже объединяет сигналы WebSocket через один ф�
 
 ## Измерение
 
-Проверка использует MockTransport и подставное время. Пример настроек: [`examples/batch_reads.py`](../examples/batch_reads.py).
+Проверка использует MockTransport и подставное время.
