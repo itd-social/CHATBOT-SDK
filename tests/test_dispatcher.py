@@ -519,3 +519,21 @@ def test_transient_read_mark_failure_fetches_the_batch_again(
     assert sleeps == [1.0]
     assert "Read mark failed" in caplog.text and "private-text" not in caplog.text
     bot.close()
+
+
+def test_repeated_on_message_keeps_the_first_handler():
+    dispatcher = router(Transport().bot())
+    seen = []
+
+    def first(event, message):
+        seen.append(message["message_id"])
+
+    def second(event, message):
+        pytest.fail("the original handler was replaced")
+
+    with pytest.warns(DeprecationWarning):
+        assert dispatcher.on_message(first) is first
+    with pytest.raises(ValueError, match="^message handler already registered$"):
+        dispatcher.on_message(second)
+    dispatcher.handle(incoming_message())
+    assert seen == ["m-1"]
