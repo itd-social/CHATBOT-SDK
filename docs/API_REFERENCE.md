@@ -5,8 +5,8 @@
 ## Клиент
 
 ```python
-Bot(token, *, base_url="https://xn--d1ah4a.com", timeout=30.0, client=None, limiter=None,
-    get_retries=2, on_protocol_error="raise")
+Bot(token=None, *, base_url="https://xn--d1ah4a.com", timeout=30.0, client=None,
+    refresh_token=None, session_path=".itd-session.json", limiter=None, get_retries=2, on_protocol_error="raise")
 Bot.from_refresh_token(refresh_token, session_path=".itd-session.json", ...)
 Bot.from_env(**kwargs)
 ```
@@ -222,39 +222,9 @@ Router.from_bot(bot, **kwargs)
 
 Структуры `attachments`, `entities` и `reactions` остаются сырым JSON, а за корректность экспериментальных запросов отвечаете вы.
 
-## Поддержка типов
-
-Пакет содержит маркер `py.typed`, поэтому mypy и IDE видят аннотации SDK в вашем проекте. Проверить сам SDK у себя:
-
-```sh
-python -m pip install -e ".[dev]"
-python -m mypy --strict itd_bot
-```
-
-Методы по-прежнему возвращают обычный JSON ИТД. Аннотации описывают то, что SDK передаёт и принимает, но не гарантируют формат ответов сервера.
-
 ## Типы
 
-Описания JSON лежат в `itd_bot.schemas` и экспортируются из `itd_bot`: `ChatPayload`, `ChatsResponse`, `MessagesResponse`, `UpdateEvent`, `MessagePayload`, `AttachmentPayload`, `StickerEntity`, `UpdatesResponse`, `ReactionsResponse`, `ReactionEntry`, `ReactionValue`, `SendResponse`, `FileLinksResponse`, `FileLink`, `UploadInitResponse`, `UploadFinalizeResponse`.
-
-`get_chats()` возвращает `ChatsResponse`, `get_chat()` и `create_direct_chat()` — `ChatPayload`, история (`get_messages`, `get_messages_around`) — `MessagesResponse`. Поля чата и страницы взяты из чтения клиентского бандла, остальные схемы — также из кода SDK и автономных тестов. Ответы не преобразуются, дополнительные поля сохраняются.
-
-В проектах с mypy появятся более точные подсказки; прежние аннотации обработчиков и переменных иногда потребуется уточнить. Для неподписанного в схеме поля используйте исходный словарь, например `raw = cast(dict[str, Any], bot.get_chat("CHAT_ID"))` с импортами `Any` и `cast` из `typing`. Это только подсказка анализатору. Существующие значения аргументов принимаются как раньше; `PathLike[Any]` сохраняет прежнюю широту аннотаций путей. Строгая проверка SDK включена в CI.
-
-```python
-from itd_bot import MessageContext, UpdatesResponse
-
-def first_type(batch: UpdatesResponse) -> str | None:
-    events = batch.get("events", [])
-    return events[0].get("type") if events else None
-
-def sender(ctx: MessageContext) -> str | None:
-    return ctx.message.get("sender_id")
-```
-
-- Это `TypedDict` с `total=False`: ни один ключ не обещан. Они нужны только для подсказок, ничего не проверяют, а методы по-прежнему возвращают обычные `dict`.
-- Поля взяты из клиентского бандла, кода SDK и тестов. Это не спецификация сервера, на живом ИТД не проверялось. Где форма неизвестна (например, `reactions` в событии), стоит `Any`.
-- Обработчик, у которого событие аннотировано как `dict`, mypy теперь отклонит. Аннотируйте его `UpdateEvent`.
+`itd_bot.schemas` содержит `TypedDict` для ответов чатов, сообщений, обновлений, реакций и файлов. Типы также экспортируются из `itd_bot`. Возвращаются обычные словари, дополнительные поля сохраняются.
 
 ## Лимиты
 

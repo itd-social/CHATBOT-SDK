@@ -24,7 +24,7 @@ with Bot.from_refresh_token(os.environ["ITD_REFRESH_TOKEN"]) as bot:
     print(bot.get_me().username)
 ```
 
-Дальше SDK всё делает сам:
+SDK обновляет сессию:
 
 - обновляет access-токен, когда до конца срока остаётся 30 секунд или меньше;
 - при ответе 401 обновляет сессию и один раз повторяет запрос (кроме загрузки файлов multipart);
