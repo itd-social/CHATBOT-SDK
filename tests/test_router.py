@@ -1,13 +1,9 @@
 """Router behavior through raw events and MockTransport; no real accounts."""
 
 import json
-import os
 import re
-import subprocess
-import sys
 import threading
 from concurrent.futures import ThreadPoolExecutor
-from pathlib import Path
 
 import httpx
 import pytest
@@ -734,67 +730,6 @@ def test_queued_polling_preserves_chat_order_and_persists_cursor(tmp_path):
     assert trace == ["3", "1", "2"]
     state = json.loads(path.read_text(encoding="utf-8"))
     assert state["cursor"] == 3 and state["user_id"] == "self"
-
-
-def test_checked_router_callbacks_keep_context_and_return_types(tmp_path):
-    pytest.importorskip("mypy")
-    code = """from collections.abc import Callable
-from itd_bot import Bot, CommandContext, EventContext, MessageContext, Router, filters
-
-def configure(bot: Bot) -> None:
-    root = Router.from_bot(bot, match="all")
-    child = Router()
-    root.include_router(child)
-
-    @child.message(filters.command("start") & ~filters.user("blocked"))
-    def start(ctx: CommandContext) -> str:
-        return ctx.args
-
-    @root.message(lambda ctx: ctx.text is not None)
-    def message(ctx: MessageContext) -> str | None:
-        return ctx.text
-
-    @root.on_event("presence", filters.predicate(lambda ctx: ctx.chat_id == "chat-1"))
-    def presence(ctx: EventContext) -> str | None:
-        return ctx.chat_id
-
-    @root.middleware
-    def wrap(next_handler: Callable[[MessageContext | EventContext], object], ctx: MessageContext | EventContext) -> object:
-        return next_handler(ctx)
-
-    command_callback: Callable[[CommandContext], str] = start
-    message_callback: Callable[[MessageContext], str | None] = message
-    event_callback: Callable[[EventContext], str | None] = presence
-"""
-    caller = tmp_path / "router_caller.py"
-    caller.write_text(code, encoding="utf-8")
-    arguments = [
-        sys.executable,
-        "-m",
-        "mypy",
-        "--strict",
-        "--python-version",
-        "3.10",
-        "--cache-dir",
-        str(tmp_path / "cache"),
-        str(caller),
-    ]
-    options = dict(
-        cwd=Path(__file__).resolve().parents[1],
-        env={**os.environ, "PYTHONUTF8": "1"},
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        check=False,
-    )
-    positive = subprocess.run(arguments, **options)
-    assert positive.returncode == 0, positive.stdout + positive.stderr
-    caller.write_text(
-        code + "\n    wrong: Callable[[CommandContext], int] = start\n",
-        encoding="utf-8",
-    )
-    negative = subprocess.run(arguments, **options)
-    assert negative.returncode == 1 and "assignment" in negative.stdout
 
 
 def test_read_refreshes_401_before_filter_and_handler_and_saves_rotation(tmp_path):

@@ -1,8 +1,10 @@
 """Type hints improve checked callers without converting runtime JSON."""
 
+import json
 import os
 import subprocess
 import sys
+from importlib import resources
 from pathlib import Path
 
 import httpx
@@ -97,38 +99,107 @@ def register(bot: Bot) -> None:
     event_callback: Callable[[UpdateEvent], str | None] = event
     direct_callback: Callable[[Exception, UpdateEvent], ErrorAction] = router.on_error(error)
 """
-    root = Path(__file__).resolve().parents[1]
-    env = {**os.environ, "PYTHONUTF8": "1"}
-
-    def check(source):
-        caller = tmp_path / "caller.py"
-        caller.write_text(source, encoding="utf-8")
-        return subprocess.run(
-            [
-                sys.executable,
-                "-m",
-                "mypy",
-                "--strict",
-                "--python-version",
-                "3.10",
-                "--cache-dir",
-                str(tmp_path / "mypy-cache"),
-                str(caller),
-            ],
-            cwd=root,
-            env=env,
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            check=False,
-        )
-
-    positive = check(code)
+    positive = check_caller(tmp_path, code)
     assert positive.returncode == 0, positive.stdout + positive.stderr
-    negative = check(
+    negative = check_caller(
+        tmp_path,
         code
-        + '\n    bad: ChatPayload = {"chat_id": 17}\n    wrong: int = message_callback\n'
+        + '\n    bad: ChatPayload = {"chat_id": 17}\n    wrong: int = message_callback\n',
     )
     assert negative.returncode == 1
     assert "typeddict-item" in negative.stdout
     assert "assignment" in negative.stdout
+
+
+def check_caller(tmp_path, source):
+    root = Path(__file__).resolve().parents[1]
+    env = {**os.environ, "PYTHONUTF8": "1"}
+
+    caller = tmp_path / "caller.py"
+    caller.write_text(source, encoding="utf-8")
+    return subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "mypy",
+            "--strict",
+            "--python-version",
+            "3.10",
+            "--cache-dir",
+            str(tmp_path / "mypy-cache"),
+            str(caller),
+        ],
+        cwd=root,
+        env=env,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        check=False,
+        timeout=30,
+    )
+
+
+def test_checked_router_callbacks_keep_context_and_return_types(tmp_path):
+    pytest.importorskip("mypy")
+    code = """from collections.abc import Callable
+from itd_bot import Bot, CommandContext, EventContext, MessageContext, Router, filters
+
+def configure(bot: Bot) -> None:
+    root = Router.from_bot(bot, match="all")
+    child = Router()
+    root.include_router(child)
+
+    @child.message(filters.command("start") & ~filters.user("blocked"))
+    def start(ctx: CommandContext) -> str:
+        return ctx.args
+
+    @root.message(lambda ctx: ctx.text is not None)
+    def message(ctx: MessageContext) -> str | None:
+        return ctx.text
+
+    @root.on_event("presence", filters.predicate(lambda ctx: ctx.chat_id == "chat-1"))
+    def presence(ctx: EventContext) -> str | None:
+        return ctx.chat_id
+
+    @root.middleware
+    def wrap(next_handler: Callable[[MessageContext | EventContext], object], ctx: MessageContext | EventContext) -> object:
+        return next_handler(ctx)
+
+    command_callback: Callable[[CommandContext], str] = start
+    message_callback: Callable[[MessageContext], str | None] = message
+    event_callback: Callable[[EventContext], str | None] = presence
+"""
+    positive = check_caller(tmp_path, code)
+    assert positive.returncode == 0, positive.stdout + positive.stderr
+    negative = check_caller(
+        tmp_path, code + "\n    wrong: Callable[[CommandContext], int] = start\n"
+    )
+    assert negative.returncode == 1 and "assignment" in negative.stdout
+
+
+OK = httpx.Response(200, json={"message_id": "m"})
+
+
+def test_package_ships_the_py_typed_marker():
+    marker = resources.files("itd_bot").joinpath("py.typed")
+    assert marker.is_file()
+
+
+def _sent_bodies(call):
+    transport = Transport(default=OK)
+    call(transport.bot())
+    return [json.loads(request.content) for request in transport.requests]
+
+
+def test_send_skips_empty_entities_but_edit_sends_them():
+    # Intentional difference; the effect of [] on the live ITD is not verified.
+    (sent,) = _sent_bodies(lambda b: b.send_message("chat", "hi", entities=[]))
+    (edited,) = _sent_bodies(lambda b: b.edit_message("chat", "m", "hi", entities=[]))
+    assert "entities" not in sent
+    assert edited["entities"] == []
+
+
+def test_edit_message_documents_the_entities_difference():
+    from itd_bot import Bot
+
+    assert "entities" in (Bot.edit_message.__doc__ or "")
