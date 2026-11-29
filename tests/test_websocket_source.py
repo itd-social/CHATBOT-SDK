@@ -450,8 +450,10 @@ def test_buffer_backpressure_is_bounded_and_close_unblocks_reader(monkeypatch):
         "queue",
         types.SimpleNamespace(Queue=ObservedQueue, Empty=queue.Empty, Full=queue.Full),
     )
+    bot = Transport().bot(limiter=strict_limiter())
     source = WebSocketUpdates(
-        Transport().bot(limiter=strict_limiter()),
+        bot.get_updates,
+        bot._transport,
         threading.Event(),
         None,
         capacity=1,
@@ -472,8 +474,10 @@ def test_http_recovery_rate_limit_wait_is_interruptible(monkeypatch):
     Server(monkeypatch)
     stop = threading.Event()
     transport = Transport(default=response())
+    bot = transport.bot(limiter=strict_limiter())
     source = WebSocketUpdates(
-        transport.bot(limiter=strict_limiter()),
+        bot.get_updates,
+        bot._transport,
         threading.Event(),
         stop,
         capacity=4,
@@ -502,8 +506,10 @@ def test_bad_sequence_or_unsequenced_message_uses_http_without_logging_payload(
 
     monkeypatch.setattr(WebSocketUpdates, "_read", lambda self: None)
     transport = Transport(response(), response([event(1)], 1))
+    bot = transport.bot(limiter=strict_limiter())
     source = WebSocketUpdates(
-        transport.bot(limiter=strict_limiter()),
+        bot.get_updates,
+        bot._transport,
         threading.Event(),
         None,
         capacity=2,
@@ -522,7 +528,6 @@ def test_bad_sequence_or_unsequenced_message_uses_http_without_logging_payload(
 
 @pytest.mark.parametrize("code", [4001, 4003])
 def test_source_uses_existing_auth_refresh_and_rotated_cookie(monkeypatch, code):
-    import itd_bot._ws_source as module
 
     server, stop = Server(monkeypatch), threading.Event()
     ws = sys.modules["websocket"]
@@ -551,7 +556,7 @@ def test_source_uses_existing_auth_refresh_and_rotated_cookie(monkeypatch, code)
 
     monkeypatch.setattr(ws, "create_connection", connect)
     monkeypatch.setattr(
-        module, "pause", lambda stop, delay: pauses.append(delay) or False
+        "itd_bot._websocket.pause", lambda stop, delay: pauses.append(delay) or False
     )
     transport = Transport(default=answer)
     bot = transport.bot(
@@ -634,8 +639,14 @@ def test_already_stopped_source_does_not_connect_or_fetch(monkeypatch):
     server, stop = Server(monkeypatch), threading.Event()
     stop.set()
     transport = Transport()
+    bot = transport.bot()
     source = WebSocketUpdates(
-        transport.bot(), threading.Event(), stop, capacity=2, min_http_interval=0
+        bot.get_updates,
+        bot._transport,
+        threading.Event(),
+        stop,
+        capacity=2,
+        min_http_interval=0,
     )
     try:
         assert source.fetch(7) == {
@@ -651,8 +662,10 @@ def test_already_stopped_source_does_not_connect_or_fetch(monkeypatch):
 def test_stop_interrupts_a_continuous_backlog_of_duplicates(monkeypatch):
     monkeypatch.setattr(WebSocketUpdates, "_read", lambda self: None)
     stop = threading.Event()
+    bot = Transport(default=response()).bot()
     source = WebSocketUpdates(
-        Transport(default=response()).bot(),
+        bot.get_updates,
+        bot._transport,
         threading.Event(),
         stop,
         capacity=2,

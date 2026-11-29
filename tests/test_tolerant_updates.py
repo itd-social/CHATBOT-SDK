@@ -143,7 +143,7 @@ def test_poll_continues_after_bad_response_without_advancing_past_it(monkeypatch
         stop.set()
 
     monkeypatch.setattr(
-        "itd_bot.client.pause", lambda stopped, delay: pauses.append(delay) or False
+        "itd_bot._updates.pause", lambda stopped, delay: pauses.append(delay) or False
     )
     bot.poll(7, handle, on_checkpoint=checkpoints.append, stop=stop)
     assert seen == [event] and checkpoints == [7, 8] and pauses == [2.0]

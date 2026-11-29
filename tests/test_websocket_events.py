@@ -14,8 +14,8 @@ from helpers import (
     strict_limiter,
 )
 
-import itd_bot.client as client_module
-from itd_bot import Bot, ProtocolError, RateLimitError
+import itd_bot._websocket as ws_module
+from itd_bot import ProtocolError, RateLimitError
 
 TOKEN = "fictional-access-token"
 
@@ -48,7 +48,7 @@ class FakeConnection:
         self.timeouts: list[float] = []
         self.closed = False
 
-    def recv(self):
+    def recv_data(self, control_frame=False):
         if not self.frames:
             raise AssertionError("recv called more often than scripted")
         item = self.frames.pop(0)
@@ -56,7 +56,7 @@ class FakeConnection:
             item = item()
         if isinstance(item, BaseException):
             raise item
-        return item
+        return 1, item
 
     def send(self, data):
         self.sent.append(data)
@@ -80,7 +80,10 @@ class Connector:
 
 
 def install(monkeypatch, connector):
+    from websocket import ABNF
+
     module = types.ModuleType("websocket")
+    module.ABNF = ABNF
     module.WebSocketBadStatusException = BadStatus
     module.WebSocketTimeoutException = SocketTimeout
     module.create_connection = connector
@@ -105,7 +108,7 @@ def after(clock, seconds, result):
 @pytest.fixture
 def clock(monkeypatch):
     fake = Clock(0.0)
-    patch_clock(monkeypatch, client_module, fake)
+    patch_clock(monkeypatch, ws_module, fake)
     return fake
 
 
@@ -145,16 +148,16 @@ def test_missing_websocket_extra_is_a_clear_runtime_error(monkeypatch):
     install_websocket(monkeypatch, None)
     transport = Transport()
     bot = transport.bot(token=TOKEN)
-    with pytest.raises(RuntimeError, match=r"itd-chatbot-sdk\[websocket\]"):
+    with pytest.raises(RuntimeError, match=r"websocket-client"):
         next(bot.websocket_events())
-    with pytest.raises(RuntimeError, match=r"itd-chatbot-sdk\[websocket\]"):
-        Bot._require_websocket()
+    with pytest.raises(RuntimeError, match=r"websocket-client"):
+        ws_module._require_websocket()
     assert transport.requests == []
 
 
 def test_require_websocket_passes_when_the_extra_is_installed(monkeypatch):
     install(monkeypatch, Connector())
-    assert Bot._require_websocket() is None
+    assert ws_module._require_websocket() is None
 
 
 def test_failed_handshake_is_raised_as_it_is_and_sets_no_cooldown(monkeypatch):

@@ -3,15 +3,18 @@ from email.utils import format_datetime
 
 import httpx
 import pytest
+from helpers import Transport
 
 from itd_bot import APIError, Bot, ErrorAction, RateLimitError
 from itd_bot.dispatcher import Dispatcher
-from itd_bot.rate_limits import RateLimitState
+from itd_bot.rate_limits import RateLimitConfig, RateLimiter
 
 
 def test_cooldown_blocks_same_method_and_path_until_deadline():
     now = [100.0]
-    state = RateLimitState(monotonic=lambda: now[0])
+    state = RateLimiter(
+        RateLimitConfig(enabled=False, wait=False), monotonic=lambda: now[0]
+    )
     response = httpx.Response(
         429,
         headers={"Retry-After": "2.3", "X-RateLimit-Scope": "chat"},
@@ -37,7 +40,7 @@ def test_cooldown_blocks_same_method_and_path_until_deadline():
 
 @pytest.mark.parametrize("scope", ["ip_flood", "global_flood"])
 def test_global_limit_blocks_other_routes(scope):
-    state = RateLimitState(monotonic=lambda: 0)
+    state = RateLimiter(RateLimitConfig(enabled=False, wait=False), monotonic=lambda: 0)
     with pytest.raises(RateLimitError):
         state.observe(
             httpx.Response(429, headers={"X-RateLimit-Scope": scope}),
@@ -50,7 +53,11 @@ def test_global_limit_blocks_other_routes(scope):
 
 
 def test_http_date_and_frontend_fallbacks():
-    state = RateLimitState(monotonic=lambda: 0, wall_time=lambda: 1_000)
+    state = RateLimiter(
+        RateLimitConfig(enabled=False, wait=False),
+        monotonic=lambda: 0,
+        wall_time=lambda: 1_000,
+    )
     date = format_datetime(datetime.fromtimestamp(1015, timezone.utc), usegmt=True)
     for headers, method, path, expected in [
         ({"Retry-After": date}, "GET", "/x", 15),
@@ -101,7 +108,7 @@ def test_refresh_uses_same_global_gate():
 
 
 def test_poll_retries_fetch_but_never_replays_handler(monkeypatch):
-    bot = Bot("fake")
+    bot = Transport().bot()
     calls = []
     sleeps = []
 
@@ -115,7 +122,7 @@ def test_poll_retries_fetch_but_never_replays_handler(monkeypatch):
         raise RateLimitError(retry_after_seconds=4)
 
     monkeypatch.setattr(bot, "get_updates", updates)
-    monkeypatch.setattr("itd_bot.client.time.sleep", sleeps.append)
+    monkeypatch.setattr("itd_bot.polling.time.sleep", sleeps.append)
     with pytest.raises(RateLimitError) as exc:
         bot.poll(1, handler, on_error=lambda error, event: ErrorAction.STOP)
     assert exc.value.retry_after_seconds == 4

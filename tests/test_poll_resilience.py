@@ -6,6 +6,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 import httpx
 import pytest
+from helpers import Transport
 
 from itd_bot import (
     APIError,
@@ -19,7 +20,7 @@ from itd_bot import (
     UploadQuotaError,
     polling,
 )
-from itd_bot.client import _run_by_chat
+from itd_bot._updates import _run_by_chat
 
 
 class Stop(Exception):
@@ -91,7 +92,7 @@ def new_message(chat="a", n=0, text="private-text"):
 
 
 def test_backoff_doubles_resets_after_success_and_keeps_cursor(monkeypatch, sleeps):
-    bot = Bot("fake")
+    bot = Transport().bot()
     cursors = feed(
         monkeypatch,
         bot,
@@ -113,7 +114,7 @@ def test_backoff_doubles_resets_after_success_and_keeps_cursor(monkeypatch, slee
 
 
 def test_backoff_is_capped_and_uses_custom_delays(monkeypatch, sleeps):
-    bot = Bot("fake")
+    bot = Transport().bot()
     feed(monkeypatch, bot, [httpx.ConnectError("down")] * 5)
     with pytest.raises(Stop):
         bot.poll(0, lambda e: None, retry_initial_delay=0.5, retry_max_delay=3.0)
@@ -140,7 +141,7 @@ def test_backoff_jitter_stays_below_the_ceiling(monkeypatch):
     ],
 )
 def test_transient_poll_errors_are_retried(monkeypatch, sleeps, error):
-    bot = Bot("fake")
+    bot = Transport().bot()
     cursors = feed(monkeypatch, bot, [error, batch([], 3)])
     with pytest.raises(Stop):
         bot.poll(3, lambda e: None)
@@ -165,7 +166,7 @@ def test_transient_poll_errors_are_retried(monkeypatch, sleeps, error):
     ],
 )
 def test_other_poll_errors_are_raised_at_once(monkeypatch, sleeps, error):
-    bot = Bot("fake")
+    bot = Transport().bot()
     cursors = feed(monkeypatch, bot, [error])
     with pytest.raises(type(error)):
         bot.poll(0, lambda e: None)
@@ -174,7 +175,7 @@ def test_other_poll_errors_are_raised_at_once(monkeypatch, sleeps, error):
 
 
 def test_rate_limit_keeps_its_own_pause(monkeypatch, sleeps):
-    bot = Bot("fake")
+    bot = Transport().bot()
     limited = RateLimitError(retry_after_seconds=7)
     feed(monkeypatch, bot, [limited, httpx.ConnectError("down")])
     with pytest.raises(Stop):
@@ -186,7 +187,7 @@ def test_rate_limit_keeps_its_own_pause(monkeypatch, sleeps):
 def test_poll_retry_log_has_class_status_attempt_and_no_secrets(
     monkeypatch, sleeps, caplog
 ):
-    bot = Bot("fake")
+    bot = Transport().bot()
     feed(
         monkeypatch,
         bot,
@@ -217,7 +218,7 @@ def test_poll_retry_log_has_class_status_attempt_and_no_secrets(
     ],
 )
 def test_poll_validates_new_parameters(kwargs):
-    bot = Bot("fake")
+    bot = Transport().bot()
     with pytest.raises(ValueError):
         bot.poll(0, lambda e: None, **kwargs)
     bot.close()
@@ -227,7 +228,7 @@ def test_poll_validates_new_parameters(kwargs):
 
 
 def test_failed_handler_is_skipped_by_default_without_leaking_text(monkeypatch, caplog):
-    bot = Bot("fake")
+    bot = Transport().bot()
     events = [new_message(n=1), new_message(n=2), new_message(n=3)]
     feed(monkeypatch, bot, [batch(events, 3)])
     handled, checkpoints = [], []
@@ -248,7 +249,7 @@ def test_failed_handler_is_skipped_by_default_without_leaking_text(monkeypatch, 
 
 
 def test_on_error_stop_raises_and_skips_checkpoint(monkeypatch):
-    bot = Bot("fake")
+    bot = Transport().bot()
     events = [new_message(n=1), new_message(n=2), new_message(n=3)]
     feed(monkeypatch, bot, [batch(events, 3)])
     handled, checkpoints, seen = [], [], []
@@ -269,7 +270,7 @@ def test_on_error_stop_raises_and_skips_checkpoint(monkeypatch):
 
 
 def test_on_error_retry_repeats_then_skips(monkeypatch, sleeps, caplog):
-    bot = Bot("fake")
+    bot = Transport().bot()
     feed(monkeypatch, bot, [batch([new_message(n=1), new_message(n=2)], 2)])
     calls, hooks, checkpoints = [], [], []
 
@@ -300,7 +301,7 @@ def test_on_error_retry_repeats_then_skips(monkeypatch, sleeps, caplog):
 
 
 def test_on_error_retry_stops_when_handler_succeeds(monkeypatch, sleeps):
-    bot = Bot("fake")
+    bot = Transport().bot()
     feed(monkeypatch, bot, [batch([new_message(n=1)], 1)])
     calls = []
 
@@ -316,7 +317,7 @@ def test_on_error_retry_stops_when_handler_succeeds(monkeypatch, sleeps):
 
 
 def test_retry_with_zero_handler_retries_skips_at_once(monkeypatch, sleeps):
-    bot = Bot("fake")
+    bot = Transport().bot()
     feed(monkeypatch, bot, [batch([new_message(n=1)], 1)])
     calls = []
 
@@ -334,7 +335,7 @@ def test_retry_with_zero_handler_retries_skips_at_once(monkeypatch, sleeps):
 
 @pytest.mark.parametrize("answer", [None, ErrorAction.SKIP])
 def test_on_error_none_or_skip_skips_the_event(monkeypatch, answer):
-    bot = Bot("fake")
+    bot = Transport().bot()
     feed(monkeypatch, bot, [batch([new_message(n=1), new_message(n=2)], 2)])
     handled, checkpoints = [], []
 
@@ -354,7 +355,7 @@ def test_on_error_none_or_skip_skips_the_event(monkeypatch, answer):
 
 
 def test_hook_error_and_bad_answer_propagate(monkeypatch):
-    bot = Bot("fake")
+    bot = Transport().bot()
     feed(monkeypatch, bot, [batch([new_message(n=1)], 1)] * 2)
     checkpoints = []
 
@@ -374,7 +375,7 @@ def test_hook_error_and_bad_answer_propagate(monkeypatch):
 
 @pytest.mark.parametrize("signal_exc", [KeyboardInterrupt, SystemExit])
 def test_base_exceptions_bypass_the_hook(monkeypatch, signal_exc):
-    bot = Bot("fake")
+    bot = Transport().bot()
     feed(monkeypatch, bot, [batch([new_message(n=1)], 1)])
     hooks, checkpoints = [], []
 
@@ -393,7 +394,7 @@ def test_base_exceptions_bypass_the_hook(monkeypatch, signal_exc):
 
 
 def test_stop_request_shortens_retry_pause_but_not_retries(monkeypatch):
-    bot = Bot("fake")
+    bot = Transport().bot()
     feed(monkeypatch, bot, [batch([new_message(n=1)], 1)])
     stop, calls, checkpoints = RecordingStop(), [], []
 
@@ -426,7 +427,7 @@ def chat_events():
 
 
 def test_workers_failure_in_one_chat_does_not_touch_the_other(monkeypatch):
-    bot = Bot("fake")
+    bot = Transport().bot()
     feed(monkeypatch, bot, [batch(chat_events(), 4)])
     handled, checkpoints, lock = [], [], threading.Lock()
 
@@ -444,7 +445,7 @@ def test_workers_failure_in_one_chat_does_not_touch_the_other(monkeypatch):
 
 
 def test_workers_retry_in_one_chat_does_not_rerun_the_other(monkeypatch, sleeps):
-    bot = Bot("fake")
+    bot = Transport().bot()
     feed(monkeypatch, bot, [batch(chat_events(), 4)])
     counts, lock = {}, threading.Lock()
 
@@ -469,7 +470,7 @@ def test_workers_retry_in_one_chat_does_not_rerun_the_other(monkeypatch, sleeps)
 def test_workers_stop_lets_started_handlers_finish_and_skips_checkpoint(
     monkeypatch,
 ):
-    bot = Bot("fake")
+    bot = Transport().bot()
     feed(monkeypatch, bot, [batch(chat_events(), 4)])
     both_started = threading.Barrier(2, timeout=5)
     finished, checkpoints = [], []
@@ -510,7 +511,7 @@ def test_run_by_chat_starts_nothing_new_after_a_failure():
 
 
 def test_stop_during_pause_checkpoints_and_returns(monkeypatch):
-    bot = Bot("fake")
+    bot = Transport().bot()
     feed(monkeypatch, bot, [batch([], 4)])
     stop, checkpoints = RecordingStop(), []
     assert (
@@ -521,7 +522,7 @@ def test_stop_during_pause_checkpoints_and_returns(monkeypatch):
 
 
 def test_stop_during_error_backoff_returns_without_checkpoint(monkeypatch):
-    bot = Bot("fake")
+    bot = Transport().bot()
     cursors = feed(monkeypatch, bot, [httpx.ConnectError("down")])
     stop, checkpoints = RecordingStop(), []
     bot.poll(0, lambda e: None, stop=stop, on_checkpoint=checkpoints.append)
@@ -530,7 +531,7 @@ def test_stop_during_error_backoff_returns_without_checkpoint(monkeypatch):
 
 
 def test_stop_set_before_start_fetches_nothing(monkeypatch):
-    bot = Bot("fake")
+    bot = Transport().bot()
     cursors = feed(monkeypatch, bot, [])
     stop = threading.Event()
     stop.set()
@@ -541,7 +542,7 @@ def test_stop_set_before_start_fetches_nothing(monkeypatch):
 
 @pytest.mark.parametrize("workers", [1, 3])
 def test_stop_during_batch_finishes_it_and_leaks_no_threads(monkeypatch, workers):
-    bot = Bot("fake")
+    bot = Transport().bot()
     cursors = feed(monkeypatch, bot, [batch(chat_events(), 4)])
     stop, handled, checkpoints = threading.Event(), [], []
     lock = threading.Lock()
@@ -558,7 +559,7 @@ def test_stop_during_batch_finishes_it_and_leaks_no_threads(monkeypatch, workers
 
 
 def test_stop_joins_websocket_wakeup_thread(monkeypatch):
-    bot = Bot("fake")
+    bot = Transport().bot()
     stop = threading.Event()
     calls = []
 
@@ -572,7 +573,7 @@ def test_stop_joins_websocket_wakeup_thread(monkeypatch):
         return
         yield
 
-    monkeypatch.setattr(bot, "_require_websocket", lambda: None)
+    monkeypatch.setattr("itd_bot._websocket._require_websocket", lambda: None)
     monkeypatch.setattr(bot, "get_updates", updates)
     monkeypatch.setattr(bot, "websocket_events", frames)
     bot.poll(0, lambda e: None, websocket=True, interval=30, stop=stop)
@@ -660,7 +661,7 @@ def poll_probe(captured, body=None):
 
 
 def test_on_error_decorator_registers_once_and_reaches_poll(monkeypatch):
-    bot = Bot("fake")
+    bot = Transport().bot()
     router = Dispatcher(bot, self_user_id="self")
 
     @router.on_error
@@ -682,7 +683,7 @@ def test_on_error_decorator_registers_once_and_reaches_poll(monkeypatch):
 
 def test_signals_are_installed_and_restored(monkeypatch):
     fake = FakeSignals(monkeypatch)
-    bot = Bot("fake")
+    bot = Transport().bot()
     router = Dispatcher(bot, self_user_id="self")
     names = [n for n in ("SIGINT", "SIGTERM", "SIGBREAK") if hasattr(signal, n)]
     expected = {getattr(signal, n) for n in names}
@@ -706,7 +707,7 @@ def test_second_sigint_raises_keyboard_interrupt_and_handlers_are_restored(
     monkeypatch,
 ):
     fake = FakeSignals(monkeypatch)
-    bot = Bot("fake")
+    bot = Transport().bot()
     router = Dispatcher(bot, self_user_id="self")
 
     def body(kwargs):
@@ -724,7 +725,7 @@ def test_second_sigint_raises_keyboard_interrupt_and_handlers_are_restored(
 
 def test_second_sigterm_does_not_raise(monkeypatch):
     fake = FakeSignals(monkeypatch)
-    bot = Bot("fake")
+    bot = Transport().bot()
     router = Dispatcher(bot, self_user_id="self")
 
     def body(kwargs):
@@ -740,7 +741,7 @@ def test_second_sigterm_does_not_raise(monkeypatch):
 
 def test_user_stop_is_used_for_signals(monkeypatch):
     fake = FakeSignals(monkeypatch)
-    bot = Bot("fake")
+    bot = Transport().bot()
     router = Dispatcher(bot, self_user_id="self")
     mine, captured = threading.Event(), {}
 
@@ -755,7 +756,7 @@ def test_user_stop_is_used_for_signals(monkeypatch):
 
 def test_handle_signals_false_installs_nothing(monkeypatch):
     fake = FakeSignals(monkeypatch)
-    bot = Bot("fake")
+    bot = Transport().bot()
     router = Dispatcher(bot, self_user_id="self")
     captured = {}
     monkeypatch.setattr(bot, "poll", poll_probe(captured))
@@ -766,7 +767,7 @@ def test_handle_signals_false_installs_nothing(monkeypatch):
 
 def test_no_signal_handlers_outside_the_main_thread(monkeypatch):
     fake = FakeSignals(monkeypatch)
-    bot = Bot("fake")
+    bot = Transport().bot()
     router = Dispatcher(bot, self_user_id="self")
     monkeypatch.setattr(bot, "poll", poll_probe({}))
     errors = []
@@ -822,7 +823,7 @@ def test_get_is_retried_after_transport_error_and_5xx(sleeps):
     bot = make_bot(handler)
     assert bot.api_request("GET", "/api/users/me") == {"ok": 1}
     assert seen == ["GET"] * 3 and sleeps == [0.5, 1.0]
-    assert bot._rate_limits.acquired == ["GET"] * 3
+    assert bot._transport.limiter.acquired == ["GET"] * 3
     bot.close()
 
 
@@ -910,7 +911,7 @@ def test_poll_backs_off_after_get_retries_run_out(monkeypatch, sleeps):
     def pause(stop, seconds):
         raise Stop
 
-    monkeypatch.setattr("itd_bot.client.pause", pause)
+    monkeypatch.setattr("itd_bot._updates.pause", pause)
     bot = make_bot(handler)
     with pytest.raises(Stop):
         bot.poll(0, lambda e: None)
@@ -930,7 +931,7 @@ def test_refresh_does_not_use_up_get_attempts(sleeps):
     bot = make_bot(
         handler, refresh_token="refresh-value", session_path=None, get_retries=1
     )
-    session = bot._refresh_session
+    session = bot._transport._refresh_session
 
     def refresh(rejected, generation):
         session._access_token, session._generation = "fresh", generation + 1
@@ -956,7 +957,7 @@ def test_failed_refresh_is_not_repeated(sleeps):
         raise APIError(503, "Session refresh failed")
 
     bot = make_bot(handler, refresh_token="refresh-value", session_path=None)
-    bot._refresh_session.refresh_after_401 = refresh
+    bot._transport._refresh_session.refresh_after_401 = refresh
     with pytest.raises(APIError) as info:
         bot.api_request("GET", "/api/users/me")
     assert info.value.status == 503 and len(count) == 1 and refreshes == [1]
@@ -992,7 +993,7 @@ def test_downloads_are_not_repeated(monkeypatch, sleeps, tmp_path):
 
     real = httpx.Client
     monkeypatch.setattr(
-        "itd_bot.client.httpx.Client",
+        "itd_bot._transport.httpx.Client",
         lambda **kwargs: real(transport=httpx.MockTransport(banner_handler)),
     )
     with pytest.raises(httpx.ConnectError):
@@ -1020,7 +1021,7 @@ def test_long_pauses_are_cut_into_short_slices():
 
 
 def test_on_error_decorator_works_with_and_without_brackets():
-    bot = Bot("fake")
+    bot = Transport().bot()
     router = Dispatcher(bot, self_user_id="self")
 
     @router.on_error()
@@ -1041,7 +1042,7 @@ def test_scheduled_refresh_failure_is_not_repeated_by_get_retries(monkeypatch, s
         attempts.append(1)
         raise httpx.ConnectError("refresh down")
 
-    monkeypatch.setattr(bot, "_access_state", failing_refresh)
+    monkeypatch.setattr(bot._transport, "access_state", failing_refresh)
     with pytest.raises(httpx.ConnectError):
         bot.get_chats()
     assert attempts == [1] and sleeps == []
@@ -1056,7 +1057,7 @@ def blocking_router(monkeypatch, bot):
 def test_transient_read_mark_failure_fetches_the_batch_again(
     monkeypatch, sleeps, caplog
 ):
-    bot = Bot("fake")
+    bot = Transport().bot()
     cursors = feed(
         monkeypatch,
         bot,
@@ -1087,7 +1088,7 @@ def test_transient_read_mark_failure_fetches_the_batch_again(
 
 
 def test_read_mark_rate_limit_also_fetches_the_batch_again(monkeypatch, sleeps):
-    bot = Bot("fake")
+    bot = Transport().bot()
     cursors = feed(
         monkeypatch,
         bot,
@@ -1110,7 +1111,7 @@ def test_read_mark_rate_limit_also_fetches_the_batch_again(monkeypatch, sleeps):
 
 
 def test_permanent_read_mark_failure_skips_only_that_event(monkeypatch, sleeps):
-    bot = Bot("fake")
+    bot = Transport().bot()
     cursors = feed(
         monkeypatch, bot, [batch([new_message("a", 1), new_message("b", 2)], 2)]
     )
@@ -1130,7 +1131,7 @@ def test_permanent_read_mark_failure_skips_only_that_event(monkeypatch, sleeps):
 
 
 def test_manual_handle_still_raises_the_original_read_mark_error(monkeypatch):
-    bot = Bot("fake")
+    bot = Transport().bot()
 
     def mark_read(chat_id, message_id):
         raise httpx.ConnectError("down")
@@ -1143,7 +1144,7 @@ def test_manual_handle_still_raises_the_original_read_mark_error(monkeypatch):
 
 
 def test_read_mark_redelivery_with_workers_keeps_other_chats_safe(monkeypatch, sleeps):
-    bot = Bot("fake")
+    bot = Transport().bot()
     cursors = feed(
         monkeypatch,
         bot,
@@ -1173,7 +1174,7 @@ def test_read_mark_redelivery_with_workers_keeps_other_chats_safe(monkeypatch, s
 def test_stop_during_read_mark_redelivery_pause_returns_without_checkpoint(
     monkeypatch,
 ):
-    bot = Bot("fake")
+    bot = Transport().bot()
     cursors = feed(monkeypatch, bot, [batch([new_message("a", 1)], 1)])
 
     def mark_read(chat_id, message_id):

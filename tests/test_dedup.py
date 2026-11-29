@@ -93,7 +93,7 @@ def test_batch_redelivery_after_read_failure_keeps_completed_messages_once(
             raise httpx.ReadTimeout("fictional read failure")
         return httpx.Response(204)
 
-    monkeypatch.setattr("itd_bot.client.pause", lambda stop, delay: False)
+    monkeypatch.setattr("itd_bot._updates.pause", lambda stop, delay: False)
     with httpx.Client(transport=httpx.MockTransport(respond)) as client:
         bot = Bot("fictional-token", base_url=BASE, client=client, get_retries=0)
         current = router(bot, read_mode="blocking", deduplicate=deduplicate)

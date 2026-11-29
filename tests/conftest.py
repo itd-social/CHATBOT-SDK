@@ -24,6 +24,6 @@ def isolate_legacy_rate_limits(request, monkeypatch):
     if request.module.__name__.endswith("test_request_pacing"):
         return
     monkeypatch.setattr(
-        "itd_bot.client.default_limiter",
+        "itd_bot._transport.default_limiter",
         lambda origin: RateLimiter(RateLimitConfig(enabled=False, wait=False)),
     )

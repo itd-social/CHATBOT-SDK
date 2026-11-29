@@ -14,7 +14,7 @@ from urllib.parse import unquote
 
 import httpx
 
-from .errors import RateLimitError, UploadQuotaError
+from .errors import RateLimitError, UploadQuotaError, _error_detail
 
 _ROUTE_TEMPLATES = (
     ("POST", "/api/v1/messenger/chats/{chat}/messages/delete-for-all"),
@@ -92,36 +92,91 @@ def _bucket_scope(group: str, method: str, path: str) -> BucketScope:
     return (group,)
 
 
-class RateLimitState:
-    """Track observed server cooldowns for one client instance."""
+@dataclass(frozen=True)
+class RateLimitConfig:
+    """Client safety settings, not a server quota specification."""
+
+    enabled: bool = True
+    wait: bool = True
+    requests_per_minute: int | None = 80
+    min_interval: float = 0.0
+    send_interval: float = 2.1
+    reaction_interval: float = 1.1
+    edit_interval: float = 6.2
+    delete_for_me_interval: float = 3.2
+    send_burst: int = 4
+    edit_burst: int = 4
+    reaction_burst: int = 12
+    delete_for_me_burst: int = 8
+
+    def __post_init__(self) -> None:
+        if type(self.enabled) is not bool or type(self.wait) is not bool:
+            raise ValueError("enabled and wait must be bool")
+        if self.requests_per_minute is not None and (
+            type(self.requests_per_minute) is not int or self.requests_per_minute < 1
+        ):
+            raise ValueError("requests_per_minute must be a positive integer or None")
+        for name in (
+            "min_interval",
+            "send_interval",
+            "reaction_interval",
+            "edit_interval",
+            "delete_for_me_interval",
+        ):
+            value = getattr(self, name)
+            if (
+                isinstance(value, bool)
+                or not isinstance(value, (int, float))
+                or not math.isfinite(value)
+                or value < 0
+            ):
+                raise ValueError(f"{name} must be a finite nonnegative number")
+        for name in (
+            "send_burst",
+            "edit_burst",
+            "reaction_burst",
+            "delete_for_me_burst",
+        ):
+            value = getattr(self, name)
+            if type(value) is not int or value < 1:
+                raise ValueError(f"{name} must be an integer >= 1")
+
+
+class RateLimiter:
+    """Coordinate request starts and observed cooldowns across threads.
+
+    Message groups use a token bucket (GCRA): ``*_interval`` is the refill period
+    of one token and ``*_burst`` the bucket size, so ``burst=1`` keeps a fixed
+    interval. Buckets are kept per ``account`` passed to ``acquire`` and
+    ``observe`` (``None`` is one shared account): sending, forwarding and
+    reactions, editing and deleting for oneself per chat, sending to a user per
+    user ID. The request budget and IP cooldowns stay shared by the
+    whole instance. Waiting never reserves capacity ahead of other callers. An
+    already dispatched request cannot be recalled after a concurrent 429.
+    """
 
     def __init__(
         self,
+        config: RateLimitConfig | None = None,
         *,
         monotonic: Callable[[], float] = time.monotonic,
         wall_time: Callable[[], float] = time.time,
-    ):
+        sleep: Callable[[float], None] = time.sleep,
+    ) -> None:
         self._monotonic = monotonic
         self._wall_time = wall_time
         self._lock = threading.Lock()
         self._deadlines: dict[DeadlineKey, tuple[float, str | None]] = {}
+        self.config = config if config is not None else RateLimitConfig()
+        self._sleep = sleep
+        self._starts: deque[float] = deque()
+        self._next_start = 0.0
+        self._buckets: dict[tuple[str | None, BucketScope], float] = {}
+        self._last_prune = 0.0
 
     @staticmethod
     def _key(method: str, path: str) -> tuple[str, str]:
         return method.upper(), path.split("?", 1)[0]
-
-    def _bucket_key(
-        self, method: str, path: str, account: str | None = None
-    ) -> DeadlineKey:
-        return self._key(method, path)
-
-    def acquire(
-        self, method: str, path: str, *, cost: int = 1, account: str | None = None
-    ) -> None:
-        self.check(method, path, account)
-
-    def _on_group_cooldown(self, key: DeadlineKey, deadline: float) -> None:
-        """Called under the lock after a 429 set a cooldown for a limited group."""
 
     def _seconds(self, value: str | None, fallback: int) -> int:
         if value is not None:
@@ -177,9 +232,7 @@ class RateLimitState:
             body = response.json()
         except ValueError:
             body = {}
-        detail = body.get("error", body) if isinstance(body, dict) else {}
-        if not isinstance(detail, dict):
-            detail = {}
+        detail = _error_detail(body)
         method, path = self._key(method, path)
         is_message = method == "POST" and re.search(
             r"/messenger/(?:chats|users)/[^/]+/messages$", path
@@ -253,89 +306,9 @@ class RateLimitState:
             errors=detail.get("errors") or detail.get("violations"),
         )
 
-
-@dataclass(frozen=True)
-class RateLimitConfig:
-    """Client safety settings, not a server quota specification."""
-
-    enabled: bool = True
-    wait: bool = True
-    requests_per_minute: int | None = 80
-    min_interval: float = 0.0
-    send_interval: float = 2.1
-    reaction_interval: float = 1.1
-    edit_interval: float = 6.2
-    delete_for_me_interval: float = 3.2
-    send_burst: int = 4
-    edit_burst: int = 4
-    reaction_burst: int = 12
-    delete_for_me_burst: int = 8
-
-    def __post_init__(self) -> None:
-        if type(self.enabled) is not bool or type(self.wait) is not bool:
-            raise ValueError("enabled and wait must be bool")
-        if self.requests_per_minute is not None and (
-            type(self.requests_per_minute) is not int or self.requests_per_minute < 1
-        ):
-            raise ValueError("requests_per_minute must be a positive integer or None")
-        for name in (
-            "min_interval",
-            "send_interval",
-            "reaction_interval",
-            "edit_interval",
-            "delete_for_me_interval",
-        ):
-            value = getattr(self, name)
-            if (
-                isinstance(value, bool)
-                or not isinstance(value, (int, float))
-                or not math.isfinite(value)
-                or value < 0
-            ):
-                raise ValueError(f"{name} must be a finite nonnegative number")
-        for name in (
-            "send_burst",
-            "edit_burst",
-            "reaction_burst",
-            "delete_for_me_burst",
-        ):
-            value = getattr(self, name)
-            if type(value) is not int or value < 1:
-                raise ValueError(f"{name} must be an integer >= 1")
-
-
-class RateLimiter(RateLimitState):
-    """Coordinate request starts and observed cooldowns across threads.
-
-    Message groups use a token bucket (GCRA): ``*_interval`` is the refill period
-    of one token and ``*_burst`` the bucket size, so ``burst=1`` keeps a fixed
-    interval. Buckets are kept per ``account`` passed to ``acquire`` and
-    ``observe`` (``None`` is one shared account): sending, forwarding and
-    reactions, editing and deleting for oneself per chat, sending to a user per
-    user ID. The request budget and IP cooldowns stay shared by the
-    whole instance. Waiting never reserves capacity ahead of other callers. An
-    already dispatched request cannot be recalled after a concurrent 429.
-    """
-
-    def __init__(
-        self,
-        config: RateLimitConfig | None = None,
-        *,
-        monotonic: Callable[[], float] = time.monotonic,
-        wall_time: Callable[[], float] = time.time,
-        sleep: Callable[[float], None] = time.sleep,
-    ) -> None:
-        super().__init__(monotonic=monotonic, wall_time=wall_time)
-        self.config = config if config is not None else RateLimitConfig()
-        self._sleep = sleep
-        self._starts: deque[float] = deque()
-        self._next_start = 0.0
-        self._buckets: dict[tuple[str | None, BucketScope], float] = {}
-        self._last_prune = 0.0
-
     @staticmethod
     def _group(method: str, path: str) -> str | None:
-        method, path = RateLimitState._key(method, path)
+        method, path = RateLimiter._key(method, path)
         prefix = r"/api/v1/messenger/"
         if method == "POST" and re.fullmatch(
             prefix + r"(?:chats/[^/]+/messages(?:/forward)?|users/[^/]+/messages)", path

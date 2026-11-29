@@ -1032,14 +1032,16 @@ def test_account_key_is_stable_across_refresh_and_hides_token_and_subject():
             "seed-refresh", session_path=None, client=http, limiter=gate
         )
         bot.get_chats()
-        key = bot._account_key(first)
-        assert bot._account_key(second) == key
+        key = bot._transport._account_key(first)
+        assert bot._transport._account_key(second) == key
         assert bot.refresh_count == 1
         assert not any(
             text in key for text in ("user-9", "first", "second", "seed-refresh")
         )
-        bot._refresh_session.refresh_after_401(first, bot._refresh_session._generation)
-        assert bot._account_key(second) == key
+        bot._transport._refresh_session.refresh_after_401(
+            first, bot._transport._refresh_session._generation
+        )
+        assert bot._transport._account_key(second) == key
         assert bot.refresh_count == 2
 
 
@@ -1049,9 +1051,9 @@ def test_token_without_subject_gets_unique_stable_key_per_instance():
     ) as h:
         one = Bot("opaque-secret-token", client=h)
         two = Bot("opaque-secret-token", client=h)
-        key = one._account_key("opaque-secret-token")
-        assert key == one._account_key("another-opaque-token")
-        assert key != two._account_key("opaque-secret-token")
+        key = one._transport._account_key("opaque-secret-token")
+        assert key == one._transport._account_key("another-opaque-token")
+        assert key != two._transport._account_key("opaque-secret-token")
         assert "opaque-secret-token" not in key
 
 

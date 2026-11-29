@@ -382,7 +382,7 @@ def test_failed_rotation_save_blocks_further_requests(tmp_path, monkeypatch):
         def fail_save():
             raise SessionStorageError("storage unavailable")
 
-        monkeypatch.setattr(bot._refresh_session, "_save", fail_save)
+        monkeypatch.setattr(bot._transport._refresh_session, "_save", fail_save)
         with pytest.raises(SessionStorageError):
             bot.get_chats()
         previous = len(calls)

@@ -99,7 +99,7 @@ def test_banner_download_does_not_send_authorization(monkeypatch, tmp_path):
 
         return original(transport=httpx.MockTransport(handle))
 
-    monkeypatch.setattr("itd_bot.client.httpx.Client", client_factory)
+    monkeypatch.setattr("itd_bot._transport.httpx.Client", client_factory)
     bot = Bot(
         "secret",
         client=original(transport=httpx.MockTransport(lambda req: httpx.Response(200))),

@@ -51,6 +51,11 @@ _ERROR_TYPES: dict[str, type[APIError]] = {
 }
 
 
+def _error_detail(data: Any) -> dict[str, Any]:
+    detail = data.get("error", data) if isinstance(data, dict) else None
+    return detail if isinstance(detail, dict) else {}
+
+
 def _api_error(
     status: int,
     message: str,

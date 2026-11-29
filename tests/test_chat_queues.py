@@ -479,9 +479,9 @@ def test_websocket_wakes_keep_minimum_fetch_interval_and_stop_thread(monkeypatch
     monkeypatch.setattr(
         "itd_bot.chat_queues.time", types.SimpleNamespace(monotonic=lambda: now[0])
     )
-    monkeypatch.setattr(bot, "_require_websocket", lambda: None)
+    monkeypatch.setattr("itd_bot._websocket._require_websocket", lambda: None)
 
-    def wakeups(wake, stopped):
+    def wakeups(transport, wake, stopped, **kwargs):
         for _ in range(1000):
             wake.set()
         stopped.wait(2)
@@ -493,7 +493,7 @@ def test_websocket_wakes_keep_minimum_fetch_interval_and_stop_thread(monkeypatch
         if len(transport.requests) == 2:
             stop.set()
 
-    monkeypatch.setattr(bot, "_websocket_wakeups", wakeups)
+    monkeypatch.setattr("itd_bot._websocket._websocket_wakeups", wakeups)
     monkeypatch.setattr(_ChatQueues, "wait", wait)
     bot.poll(
         0,
@@ -523,7 +523,7 @@ def test_handler_retry_does_not_repeat_another_chat(monkeypatch):
         if item["event_seq"] == 1 and first_count == 1:
             raise RuntimeError("fictional failure")
 
-    monkeypatch.setattr("itd_bot.client.pause", lambda stopped, delay: False)
+    monkeypatch.setattr("itd_bot._updates.pause", lambda stopped, delay: False)
     bot.poll(
         0,
         handle,

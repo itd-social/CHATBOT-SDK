@@ -79,7 +79,8 @@ def test_enabled_rejects_oversized_text_before_http_and_id_generation(
     monkeypatch, operation, text, caplog
 ):
     monkeypatch.setattr(
-        "itd_bot.client._uuid7", lambda: pytest.fail("ID generated before validation")
+        "itd_bot._messenger._uuid7",
+        lambda: pytest.fail("ID generated before validation"),
     )
     transport = Transport()
     with pytest.raises(MessageValidationError, match="4096.*UTF-16") as caught:

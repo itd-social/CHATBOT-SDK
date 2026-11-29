@@ -9,15 +9,13 @@ import time
 from collections import deque
 from collections.abc import Callable
 from contextlib import closing
-from typing import TYPE_CHECKING, cast
+from typing import cast
 
+from ._transport import _Transport
 from ._websocket import websocket_events
 from .errors import ProtocolError
 from .polling import pause
 from .schemas import UpdateEvent, UpdatesResponse
-
-if TYPE_CHECKING:
-    from .client import Bot
 
 _CONNECTED = object()
 _DISCONNECTED = object()
@@ -49,7 +47,8 @@ class WebSocketUpdates:
 
     def __init__(
         self,
-        bot: Bot,
+        fetch: Callable[[int], UpdatesResponse],
+        transport: _Transport,
         wake: threading.Event,
         stop: threading.Event | None,
         *,
@@ -57,7 +56,8 @@ class WebSocketUpdates:
         min_http_interval: float,
         monotonic: Callable[[], float] = time.monotonic,
     ) -> None:
-        self._bot, self._wake, self._stop = bot, wake, stop
+        self._fetch, self._transport = fetch, transport
+        self._wake, self._stop = wake, stop
         self._closing = threading.Event()
         self._buffer: queue.Queue[object] = queue.Queue(capacity)
         self._pending: UpdateEvent | None = None
@@ -91,9 +91,8 @@ class WebSocketUpdates:
             try:
                 with closing(
                     websocket_events(
-                        self._bot,
+                        self._transport,
                         stop=self._closing,
-                        pause_wait=pause,
                         on_connect=lambda: self._put(_CONNECTED),
                     )
                 ) as stream:
@@ -116,7 +115,7 @@ class WebSocketUpdates:
             if delay > 0 and pause(self._stop, delay):
                 return {"events": [], "reset_required": False, "next_event_seq": since}
         self._http_at = self._monotonic()
-        result = self._bot.get_updates(since)
+        result = self._fetch(since)
         self._need_sync = False
         return result
 

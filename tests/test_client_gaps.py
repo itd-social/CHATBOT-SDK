@@ -8,7 +8,7 @@ import httpx
 import pytest
 from helpers import API, BASE, Transport, httpx_namespace, jwt, sent_json
 
-import itd_bot.client as client_module
+import itd_bot._transport as transport_module
 from itd_bot import APIError, Bot, ProtocolError, ResetRequired, Text
 
 OK = {"ok": True}
@@ -575,7 +575,7 @@ class SpyClient(httpx.Client):
 @pytest.fixture
 def spy_clients(monkeypatch):
     SpyClient.instances = []
-    monkeypatch.setattr(client_module, "httpx", httpx_namespace(Client=SpyClient))
+    monkeypatch.setattr(transport_module, "httpx", httpx_namespace(Client=SpyClient))
     return SpyClient.instances
 
 
@@ -606,7 +606,7 @@ def test_borrowed_http_client_stays_open_when_the_refresh_session_fails(tmp_path
 
 def test_context_manager_closes_only_an_own_client(spy_clients):
     with Bot("fictional-token") as bot:
-        assert not bot._client.is_closed
+        assert not bot._transport._client.is_closed
     assert spy_clients[0].is_closed
 
     borrowed = Transport().client()
@@ -981,8 +981,8 @@ def test_reset_required_carries_the_whole_response_and_is_checked_first():
 def test_account_key_is_a_hash_and_never_the_token():
     transport = Transport(default=httpx.Response(200, json=OK))
     bot = transport.bot(token=jwt("alice-account"))
-    key = bot._account_key(jwt("alice-account"))
+    key = bot._transport._account_key(jwt("alice-account"))
     assert key.startswith("sub:") and "alice-account" not in key
-    assert bot._account_key(jwt("alice-account")) == key
-    other = bot._account_key(jwt("bob-account"))
+    assert bot._transport._account_key(jwt("alice-account")) == key
+    other = bot._transport._account_key(jwt("bob-account"))
     assert other != key

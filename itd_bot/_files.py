@@ -5,37 +5,30 @@ from __future__ import annotations
 import mimetypes
 import os
 import re
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterator, Mapping
+from contextlib import contextmanager
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, BinaryIO, cast
+from typing import Any, cast
 from urllib.parse import urljoin, urlsplit
 
-import httpx
-
-from ._transport import _id
-from .errors import ProtocolError, _api_error
-from .schemas import SendResponse, UploadFinalizeResponse
-
-if TYPE_CHECKING:
-    from .client import Bot
+from ._transport import _id, _Transport
+from .errors import ProtocolError
+from .schemas import FileLinksResponse, UploadFinalizeResponse
 
 
 def upload_file(
-    self: Bot,
+    transport: _Transport,
     source: str | os.PathLike[str] | bytes,
     *,
     filename: str | None = None,
     mime: str | None = None,
     metadata: Mapping[str, Any] | None = None,
     on_progress: Callable[[int, int], None] | None = None,
-    open_file: Callable[..., BinaryIO],
 ) -> UploadFinalizeResponse:
     """Upload bytes or a local file using the messenger's multipart-by-chunk protocol."""
     import io
 
-    stream = (
-        io.BytesIO(source) if isinstance(source, bytes) else open_file(source, "rb")
-    )
+    stream = io.BytesIO(source) if isinstance(source, bytes) else open(source, "rb")
     try:
         stream.seek(0, os.SEEK_END)
         size = stream.tell()
@@ -51,7 +44,7 @@ def upload_file(
         )
         part_size = 5 * 1024 * 1024
         count = (size + part_size - 1) // part_size
-        initial = self.request(
+        initial = transport.request(
             "POST",
             "/media/upload/init",
             json={"mime": mime, "size": size, "totalParts": count},
@@ -69,7 +62,7 @@ def upload_file(
             part = stream.read(expected)
             if len(part) != expected:
                 raise OSError("file changed or could not be read during upload")
-            self.api_request(
+            transport.api_request(
                 "PUT",
                 f"/api/v1/messenger/media/upload/{upload_id}/part/{index}",
                 content=part,
@@ -82,7 +75,9 @@ def upload_file(
         body = dict(metadata or {})
         if filename is not None:
             body["filename"] = filename
-        result = self.request("POST", f"/media/upload/{upload_id}/finalize", json=body)
+        result = transport.request(
+            "POST", f"/media/upload/{upload_id}/finalize", json=body
+        )
         if (
             not isinstance(result, dict)
             or not isinstance(result.get("fileId"), str)
@@ -94,87 +89,31 @@ def upload_file(
         stream.close()
 
 
-def send_file(
-    self: Bot,
-    chat_id: str,
+def prepare_photo_source(
     source: str | os.PathLike[str] | bytes,
-    *,
-    text: str = "",
-    filename: str | None = None,
-    mime: str | None = None,
-    reply_to_id: str | None = None,
-    client_message_id: str | None = None,
-    metadata: Mapping[str, Any] | None = None,
-    on_progress: Callable[[int, int], None] | None = None,
-) -> SendResponse:
-    uploaded = self.upload_file(
-        source,
-        filename=filename,
-        mime=mime,
-        metadata=metadata,
-        on_progress=on_progress,
+    filename: str | None,
+    metadata: Mapping[str, Any] | None,
+) -> tuple[bytes, str | None, str, dict[str, Any]]:
+    from .media import prepare_photo
+
+    original_name = filename or (
+        Path(source).name if not isinstance(source, bytes) else None
     )
-    return self.send_message(
-        chat_id,
-        text,
-        reply_to_id=reply_to_id,
-        attachments=[uploaded["fileId"]],
-        client_message_id=client_message_id,
+    data, prepared_name, dimensions = prepare_photo(source)
+    is_gif = data.startswith((b"GIF87a", b"GIF89a"))
+    name = prepared_name
+    if original_name:
+        name = original_name if is_gif else Path(original_name).stem + ".jpg"
+    return (
+        data,
+        name,
+        "image/gif" if is_gif else "image/jpeg",
+        {**dimensions, **(metadata or {})},
     )
 
 
-def send_photo(
-    self: Bot,
-    chat_id: str,
-    source: str | os.PathLike[str] | bytes,
-    *,
-    caption: str = "",
-    compress: bool = False,
-    filename: str | None = None,
-    mime: str | None = None,
-    metadata: Mapping[str, Any] | None = None,
-    **kwargs: Any,
-) -> SendResponse:
-    """Send an image, optionally preparing a JPEG like the web client."""
-    if compress:
-        from .media import prepare_photo
-
-        original_name = filename or (
-            Path(source).name if not isinstance(source, bytes) else None
-        )
-        data, prepared_name, dimensions = prepare_photo(source)
-        is_gif = data.startswith((b"GIF87a", b"GIF89a"))
-        filename = (
-            original_name
-            if is_gif and original_name
-            else (Path(original_name).stem + ".jpg" if original_name else prepared_name)
-        )
-        mime = "image/gif" if is_gif else "image/jpeg"
-        source = data
-        metadata = {**dimensions, **(metadata or {})}
-    return self.send_file(
-        chat_id,
-        source,
-        text=caption,
-        filename=filename,
-        mime=mime,
-        metadata=metadata,
-        **kwargs,
-    )
-
-
-def send_video(
-    self: Bot,
-    chat_id: str,
-    source: str | os.PathLike[str] | bytes,
-    *,
-    caption: str = "",
-    compress: bool = False,
-    **kwargs: Any,
-) -> SendResponse:
-    """Send a video; optional compression requires the ffmpeg executable."""
-    if not compress:
-        return self.send_file(chat_id, source, text=caption, **kwargs)
+@contextmanager
+def prepare_video(source: str | os.PathLike[str] | bytes) -> Iterator[tuple[Path, str]]:
     import shutil
     import subprocess
     import tempfile
@@ -218,50 +157,15 @@ def send_video(
                 stdout=subprocess.DEVNULL,
                 stderr=subprocess.PIPE,
             )
-            name = kwargs.pop("filename", None)
-            name = Path(name or input_path.name).stem + ".mp4"
-            kwargs.pop("mime", None)
-            return self.send_file(
-                chat_id,
-                output_path,
-                text=caption,
-                filename=name,
-                mime="video/mp4",
-                **kwargs,
-            )
+            yield output_path, input_path.name
     except subprocess.CalledProcessError as exc:
         raise RuntimeError("Video compression failed") from exc
 
 
-def send_music(
-    self: Bot,
-    chat_id: str,
-    source: str | os.PathLike[str] | bytes,
-    *,
-    caption: str = "",
-    **kwargs: Any,
-) -> SendResponse:
-    """Send an audio file without transcoding."""
-    return self.send_file(chat_id, source, text=caption, **kwargs)
-
-
-def send_audio(
-    self: Bot,
-    chat_id: str,
-    source: str | os.PathLike[str] | bytes,
-    *,
-    caption: str = "",
-    **kwargs: Any,
-) -> SendResponse:
-    return self.send_music(chat_id, source, caption=caption, **kwargs)
-
-
 def download_banner(
-    self: Bot,
+    transport: _Transport,
     url: str,
     destination: str | os.PathLike[str],
-    *,
-    client_factory: Callable[..., httpx.Client],
 ) -> Path:
     """Download a profile banner from ITD's CDN without sending authentication."""
     parsed = urlsplit(url)
@@ -274,31 +178,13 @@ def download_banner(
         or parsed.fragment
     ):
         raise ValueError("Banner URL must use the ITD CDN over HTTPS")
-    target = Path(destination)
-    with client_factory(
-        follow_redirects=False, timeout=30.0, trust_env=False
-    ) as client:
-        self._rate_limits.acquire("GET", parsed.path)
-        with client.stream("GET", url) as response:
-            if response.status_code == 429:
-                response.read()
-                self._rate_limits.observe(response, "GET", parsed.path)
-            response.raise_for_status()
-            with target.open("xb") as output:
-                try:
-                    for chunk in response.iter_bytes():
-                        output.write(chunk)
-                except BaseException:
-                    output.close()
-                    target.unlink(missing_ok=True)
-                    raise
-    return target
+    return transport.download_banner(url, parsed.path, destination)
 
 
-def create_file_session(self: Bot) -> None:
+def create_file_session(transport: _Transport) -> None:
     """Create the short-lived browser file cookie in this client's cookie jar."""
-    origin = urlsplit(self.base_url)
-    response = self.api_request(
+    origin = urlsplit(transport.base_url)
+    response = transport.api_request(
         "POST",
         "/api/v1/messenger/browser-file-session",
         raw=True,
@@ -309,14 +195,13 @@ def create_file_session(self: Bot) -> None:
 
 
 def download_file(
-    self: Bot,
-    chat_id: str,
+    transport: _Transport,
+    links: FileLinksResponse,
     file_id: str,
     *,
     destination: str | os.PathLike[str] | None = None,
 ) -> bytes | Path:
     """Resolve a chat attachment and download it; destination streams to a new file."""
-    links = self.get_file_links(chat_id, [file_id])
     if not isinstance(links, dict) or not isinstance(links.get("links"), list):
         raise ProtocolError("Invalid file links response")
     link = next(
@@ -329,8 +214,8 @@ def download_file(
     )
     if not isinstance(link, str):
         raise ProtocolError("No link for requested file")
-    base = urlsplit(self.base_url)
-    resolved = urlsplit(urljoin(self.base_url + "/", link))
+    base = urlsplit(transport.base_url)
+    resolved = urlsplit(urljoin(transport.base_url + "/", link))
     if (
         resolved.scheme != base.scheme
         or resolved.netloc != base.netloc
@@ -343,66 +228,6 @@ def download_file(
         )
     ):
         raise ProtocolError("Unsupported or unexpected file URL")
-    self.create_file_session()
-    access_token, generation = self._access_state()
-    headers = {
-        "Authorization": "Bearer " + access_token,
-        "X-Requested-With": "XMLHttpRequest",
-    }
-    for attempt in range(2):
-        self._rate_limits.acquire("GET", resolved.path)
-        with self._client.stream(
-            "GET", resolved.geturl(), headers=headers, follow_redirects=False
-        ) as response:
-            if (
-                response.status_code == 401
-                and attempt == 0
-                and self._refresh_session is not None
-            ):
-                response.close()
-                self._refresh_session.refresh_after_401(access_token, generation)
-                self.create_file_session()
-                headers["Authorization"] = "Bearer " + self._access_token()
-                continue
-            if response.status_code == 429:
-                response.read()
-                self._rate_limits.observe(response, "GET", resolved.path)
-            return self._read_download(response, destination)
-    raise ProtocolError("File download failed")
-
-
-def _read_download(
-    self: Bot, response: httpx.Response, destination: str | os.PathLike[str] | None
-) -> bytes | Path:
-    if not response.is_success:
-        response.read()
-        try:
-            data = response.json()
-        except ValueError:
-            data = None
-        detail = data.get("error", data) if isinstance(data, dict) else {}
-        if not isinstance(detail, dict):
-            detail = {}
-        raise _api_error(
-            response.status_code,
-            str(
-                detail.get("detail") or detail.get("message") or "File download failed"
-            ),
-            code=detail.get("code"),
-            errors=detail.get("errors"),
-            retry_after=response.headers.get("Retry-After"),
-            response=data,
-        )
-    if destination is None:
-        return response.read()
-    target = Path(destination)
-
-    with target.open("xb") as output:
-        try:
-            for chunk in response.iter_bytes():
-                output.write(chunk)
-        except BaseException:
-            output.close()
-            target.unlink(missing_ok=True)
-            raise
-    return target
+    return transport.download(
+        resolved, destination, lambda: create_file_session(transport)
+    )

@@ -26,10 +26,18 @@ from .polling import (
     mark_redeliver,
     stop_on_signals,
 )
-from .read_marks import _BatchReads
 from .schemas import MessagePayload, UpdateEvent
 
-_COMMAND = re.compile(r"^/([A-Za-z0-9_]{1,32})(?:@([A-Za-z0-9_]{1,64}))?(?=\s|$)")
+
+def _command_pattern(prefix: str) -> re.Pattern[str]:
+    return re.compile(
+        "^"
+        + re.escape(prefix)
+        + r"([A-Za-z0-9_]{1,32})(?:@([A-Za-z0-9_]{1,64}))?(?=\s|$)"
+    )
+
+
+_COMMAND = _command_pattern("/")
 _READ_MODES = frozenset({"background", "blocking", "batch", "off"})
 _log = logging.getLogger(__name__)
 _Handler = TypeVar("_Handler", bound=Callable[..., Any])
@@ -38,10 +46,76 @@ _ErrorHandler = TypeVar(
 )
 
 
+_Bound = TypeVar("_Bound")
+
+
+def _from_bot(
+    factory: Callable[..., _Bound], bot: Bot, kwargs: dict[str, Any]
+) -> _Bound:
+    profile = bot.get_me()
+    kwargs.setdefault("username", profile.username)
+    return factory(bot, self_user_id=profile.id, **kwargs)
+
+
 @dataclass(frozen=True)
 class CommandContext(MessageContext):
     command: str
     args: str
+
+
+class _ReadTarget:
+    def __init__(self, message_id: str) -> None:
+        self.message_id = message_id
+        self.lock = threading.Lock()
+        self.done = False
+
+
+class _BatchReads:
+    def __init__(
+        self,
+        mark: Callable[[str, str], None],
+        events: list[UpdateEvent],
+        self_user_id: str,
+    ) -> None:
+        self._mark = mark
+        targets: dict[str, str] = {}
+        for event in events:
+            chat_id = event.get("chat_id")
+            if not isinstance(chat_id, str):
+                continue
+            messages: Any
+            if event.get("type") == "new_message":
+                messages = [event.get("message")]
+            elif event.get("type") == "new_messages":
+                messages = event.get("messages")
+            else:
+                continue
+            if not isinstance(messages, list):
+                continue
+            for message in messages:
+                if not isinstance(message, dict):
+                    continue
+                sender, message_id = message.get("sender_id"), message.get("message_id")
+                if (
+                    isinstance(sender, str)
+                    and sender != self_user_id
+                    and isinstance(message_id, str)
+                    and message_id
+                ):
+                    targets[chat_id] = message_id
+        self._targets = {
+            chat: _ReadTarget(message) for chat, message in targets.items()
+        }
+
+    def __call__(self, chat_id: str, message_id: str) -> None:
+        target = self._targets.get(chat_id)
+        if target is None:
+            self._mark(chat_id, message_id)
+            return
+        with target.lock:
+            if not target.done:
+                self._mark(chat_id, target.message_id)
+                target.done = True
 
 
 class Dispatcher:
@@ -126,9 +200,7 @@ class Dispatcher:
 
     @classmethod
     def from_bot(cls, bot: Bot, **kwargs: Any) -> Dispatcher:
-        profile = bot.get_me()
-        kwargs.setdefault("username", profile.username)
-        return cls(bot, self_user_id=profile.id, **kwargs)
+        return _from_bot(cls, bot, kwargs)
 
     def __enter__(self) -> Dispatcher:
         return self

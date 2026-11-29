@@ -8,7 +8,7 @@ import pytest
 from helpers import FAR_FUTURE, Transport, jwt, sent_json, strict_limiter
 
 from itd_bot import APIError, StaleClientMessageIdError, Text
-from itd_bot.message_ids import _uuid7
+from itd_bot._messenger import _uuid7
 
 STALE = "client_message_id is stale or clock is incorrect"
 
@@ -18,10 +18,10 @@ def test_uuid7_matches_rfc9562_appendix_a6(monkeypatch):
     timestamp = 0x017F22E279B0
     random = (0xCC3 << 62) | 0x18C4DC0C0C07398F
     monkeypatch.setattr(
-        "itd_bot.message_ids.time.time_ns", lambda: timestamp * 1_000_000
+        "itd_bot._messenger.time.time_ns", lambda: timestamp * 1_000_000
     )
     monkeypatch.setattr(
-        "itd_bot.message_ids.secrets.randbits",
+        "itd_bot._messenger.secrets.randbits",
         lambda n: random if n == 74 else pytest.fail("wrong entropy size"),
     )
     assert _uuid7() == str(expected)
@@ -30,7 +30,7 @@ def test_uuid7_matches_rfc9562_appendix_a6(monkeypatch):
 @pytest.mark.parametrize("timestamp", [0, 1, (1 << 48) - 1])
 def test_uuid7_preserves_milliseconds_version_and_variant(monkeypatch, timestamp):
     monkeypatch.setattr(
-        "itd_bot.message_ids.time.time_ns", lambda: timestamp * 1_000_000 + 999999
+        "itd_bot._messenger.time.time_ns", lambda: timestamp * 1_000_000 + 999999
     )
     value = uuid.UUID(_uuid7())
     assert value.int >> 80 == timestamp
@@ -42,7 +42,7 @@ def test_unrepresentable_clock_fails_before_sending_but_explicit_id_still_works(
     monkeypatch, timestamp
 ):
     monkeypatch.setattr(
-        "itd_bot.message_ids.time.time_ns", lambda: timestamp * 1_000_000
+        "itd_bot._messenger.time.time_ns", lambda: timestamp * 1_000_000
     )
     transport = Transport(httpx.Response(200, json={"message_id": "m"}))
     bot = transport.bot()
@@ -54,7 +54,7 @@ def test_unrepresentable_clock_fails_before_sending_but_explicit_id_still_works(
 
 
 def test_ids_are_distinct_across_threads_in_one_millisecond(monkeypatch):
-    monkeypatch.setattr("itd_bot.message_ids.time.time_ns", lambda: 1700000000000000000)
+    monkeypatch.setattr("itd_bot._messenger.time.time_ns", lambda: 1700000000000000000)
     with ThreadPoolExecutor(8) as pool:
         values = list(pool.map(lambda _: _uuid7(), range(1000)))
     assert len(set(values)) == 1000
@@ -63,7 +63,7 @@ def test_ids_are_distinct_across_threads_in_one_millisecond(monkeypatch):
 
 def test_clock_moving_backwards_does_not_get_hidden(monkeypatch):
     times = iter([1700000000000000000, 1699999999000000000])
-    monkeypatch.setattr("itd_bot.message_ids.time.time_ns", lambda: next(times))
+    monkeypatch.setattr("itd_bot._messenger.time.time_ns", lambda: next(times))
     first, second = uuid.UUID(_uuid7()), uuid.UUID(_uuid7())
     assert first.int >> 80 == 1700000000000 and second.int >> 80 == 1699999999000
 
@@ -85,7 +85,7 @@ def test_missing_id_is_generated_once_per_send(method):
 )
 def test_explicit_ids_keep_their_previous_wire_form(monkeypatch, method, explicit):
     monkeypatch.setattr(
-        "itd_bot.client._uuid7", lambda: pytest.fail("explicit ID was replaced")
+        "itd_bot._messenger._uuid7", lambda: pytest.fail("explicit ID was replaced")
     )
     transport = Transport(httpx.Response(201, json={"message_id": "m"}))
     getattr(transport.bot(), method)("target", "hello", client_message_id=explicit)
@@ -155,7 +155,7 @@ def test_file_id_is_generated_after_upload_has_finished(monkeypatch):
         assert len(transport.requests) == 3
         return "018bcfe5-6800-7000-8000-000000000001"
 
-    monkeypatch.setattr("itd_bot.client._uuid7", generated)
+    monkeypatch.setattr("itd_bot._messenger._uuid7", generated)
     transport.bot().send_file("chat", b"data", filename="example.txt")
     assert sent_json(transport.requests[-1]) == {
         "text": "",
