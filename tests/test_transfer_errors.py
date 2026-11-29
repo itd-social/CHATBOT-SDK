@@ -20,8 +20,7 @@ from helpers import (
     strict_limiter,
 )
 
-import itd_bot.client as client_module
-from itd_bot import APIError, ProtocolError, RateLimitError
+from itd_bot import APIError, ProtocolError, RateLimitError, _files, _transport
 
 PART = 5 * 1024 * 1024
 FILE_ID = "01234567-89ab-cdef-0123-456789abcdef"
@@ -79,7 +78,7 @@ class FakeStream:
 
 
 def use_stream(monkeypatch, stream):
-    monkeypatch.setattr(client_module, "open", lambda *a, **k: stream, raising=False)
+    monkeypatch.setattr(_files, "open", lambda *a, **k: stream, raising=False)
 
 
 # --- upload_file -----------------------------------------------------------------
@@ -678,7 +677,7 @@ def use_cdn(monkeypatch, cdn):
         created.append(kwargs)
         return httpx.Client(transport=httpx.MockTransport(cdn), **kwargs)
 
-    monkeypatch.setattr(client_module, "httpx", httpx_namespace(Client=factory))
+    monkeypatch.setattr(_transport, "httpx", httpx_namespace(Client=factory))
     return created
 
 

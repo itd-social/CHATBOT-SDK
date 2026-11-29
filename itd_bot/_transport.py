@@ -8,14 +8,15 @@ import os
 import threading
 import time
 import uuid
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
+from pathlib import Path
 from typing import Any, cast
-from urllib.parse import quote, urlsplit
+from urllib.parse import SplitResult, quote, urlsplit
 
 import httpx
 
 from .auth import RefreshSession, _claims
-from .errors import _api_error, _error_detail, _InvalidJSON
+from .errors import ProtocolError, _api_error, _error_detail, _InvalidJSON
 from .polling import backoff_delay, error_status, is_transient
 from .rate_limits import RateLimiter, default_limiter
 
@@ -346,3 +347,94 @@ class _Transport:
                 response=data,
             )
         return data
+
+    def download_banner(
+        self, url: str, path: str, destination: str | os.PathLike[str]
+    ) -> Path:
+        target = Path(destination)
+        with httpx.Client(
+            follow_redirects=False, timeout=30.0, trust_env=False
+        ) as client:
+            self._rate_limits.acquire("GET", path)
+            with client.stream("GET", url) as response:
+                if response.status_code == 429:
+                    response.read()
+                    self._rate_limits.observe(response, "GET", path)
+                response.raise_for_status()
+                with target.open("xb") as output:
+                    try:
+                        for chunk in response.iter_bytes():
+                            output.write(chunk)
+                    except BaseException:
+                        output.close()
+                        target.unlink(missing_ok=True)
+                        raise
+        return target
+
+    def download(
+        self,
+        resolved: SplitResult,
+        destination: str | os.PathLike[str] | None,
+        renew: Callable[[], None],
+    ) -> bytes | Path:
+        renew()
+        access_token, generation = self._access_state()
+        headers = {
+            "Authorization": "Bearer " + access_token,
+            "X-Requested-With": "XMLHttpRequest",
+        }
+        for attempt in range(2):
+            self._rate_limits.acquire("GET", resolved.path)
+            with self._client.stream(
+                "GET", resolved.geturl(), headers=headers, follow_redirects=False
+            ) as response:
+                if (
+                    response.status_code == 401
+                    and attempt == 0
+                    and self._refresh_session is not None
+                ):
+                    response.close()
+                    self._refresh_session.refresh_after_401(access_token, generation)
+                    renew()
+                    headers["Authorization"] = "Bearer " + self._access_token()
+                    continue
+                if response.status_code == 429:
+                    response.read()
+                    self._rate_limits.observe(response, "GET", resolved.path)
+                return _read_download(response, destination)
+        raise ProtocolError("File download failed")
+
+
+def _read_download(
+    response: httpx.Response, destination: str | os.PathLike[str] | None
+) -> bytes | Path:
+    if not response.is_success:
+        response.read()
+        try:
+            data = response.json()
+        except ValueError:
+            data = None
+        detail = _error_detail(data)
+        raise _api_error(
+            response.status_code,
+            str(
+                detail.get("detail") or detail.get("message") or "File download failed"
+            ),
+            code=detail.get("code"),
+            errors=detail.get("errors"),
+            retry_after=response.headers.get("Retry-After"),
+            response=data,
+        )
+    if destination is None:
+        return response.read()
+    target = Path(destination)
+
+    with target.open("xb") as output:
+        try:
+            for chunk in response.iter_bytes():
+                output.write(chunk)
+        except BaseException:
+            output.close()
+            target.unlink(missing_ok=True)
+            raise
+    return target

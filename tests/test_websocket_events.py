@@ -14,7 +14,7 @@ from helpers import (
     strict_limiter,
 )
 
-import itd_bot.client as client_module
+import itd_bot._websocket as ws_module
 from itd_bot import Bot, ProtocolError, RateLimitError
 
 TOKEN = "fictional-access-token"
@@ -105,7 +105,7 @@ def after(clock, seconds, result):
 @pytest.fixture
 def clock(monkeypatch):
     fake = Clock(0.0)
-    patch_clock(monkeypatch, client_module, fake)
+    patch_clock(monkeypatch, ws_module, fake)
     return fake
 
 

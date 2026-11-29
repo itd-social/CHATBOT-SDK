@@ -7,16 +7,16 @@ import logging
 import threading
 import time
 from collections.abc import Callable, Generator, Iterator
-from typing import TYPE_CHECKING, cast
+from typing import cast
 from urllib.parse import urlsplit
 
 import httpx
 
+from ._transport import _Transport
 from .errors import ProtocolError
+from .polling import pause
 from .schemas import UpdateEvent
 
-if TYPE_CHECKING:
-    from .client import Bot
 _log = logging.getLogger("itd_bot.client")
 _WS_AUTH_RETRIES = 3
 
@@ -28,10 +28,9 @@ class _WebSocketClosed(ProtocolError):
 
 
 def websocket_events(
-    self: Bot,
+    transport: _Transport,
     *,
     stop: threading.Event | None = None,
-    pause_wait: Callable[[threading.Event | None, float], bool],
     on_connect: Callable[[], object] | None = None,
 ) -> Generator[UpdateEvent, None, None]:
     """Yield live frames until disconnected; use get_updates to recover gaps.
@@ -41,25 +40,18 @@ def websocket_events(
     ``stop`` interrupts receiving and backoff; an active HTTP refresh waits
     for the configured HTTP timeout. Use polling to recover event gaps.
     """
-    self._require_websocket()
+    _require_websocket()
     for attempt in range(_WS_AUTH_RETRIES + 1):
-        access_token, generation = self._transport._access_state()
+        access_token, generation = transport._access_state()
         try:
-            if on_connect is None:
-                yield from self._websocket_events_once(access_token, stop=stop)
-            else:
-                yield from _websocket_events_once(
-                    self,
-                    access_token,
-                    stop=stop,
-                    monotonic=time.monotonic,
-                    on_connect=on_connect,
-                )
+            yield from _websocket_events_once(
+                transport, access_token, stop=stop, on_connect=on_connect
+            )
             return
         except _WebSocketClosed as exc:
             if (
                 exc.code not in {4001, 4003}
-                or self._transport._refresh_session is None
+                or transport._refresh_session is None
                 or attempt >= _WS_AUTH_RETRIES
             ):
                 raise
@@ -69,25 +61,24 @@ def websocket_events(
                 attempt + 1,
                 _WS_AUTH_RETRIES,
             )
-            if (stop is not None and stop.is_set()) or pause_wait(stop, 2.0**attempt):
+            if (stop is not None and stop.is_set()) or pause(stop, 2.0**attempt):
                 return
-            self._refresh_after_401(access_token, generation)
+            transport._refresh_after_401(access_token, generation)
 
 
 def _websocket_events_once(
-    self: Bot,
+    transport: _Transport,
     access_token: str,
     *,
     stop: threading.Event | None,
-    monotonic: Callable[[], float],
     on_connect: Callable[[], object] | None = None,
 ) -> Iterator[UpdateEvent]:
     import websocket
 
-    parts = urlsplit(self.base_url)
+    parts = urlsplit(transport.base_url)
     scheme = "wss" if parts.scheme == "https" else "ws"
     url = f"{scheme}://{parts.netloc}{parts.path}/api/v1/messenger/ws?capabilities=chat_settings_v2"
-    self._transport._rate_limits.acquire("GET", "/api/v1/messenger/ws")
+    transport._rate_limits.acquire("GET", "/api/v1/messenger/ws")
     try:
         conn = websocket.create_connection(
             url,
@@ -98,7 +89,7 @@ def _websocket_events_once(
         )
     except websocket.WebSocketBadStatusException as exc:
         if exc.status_code == 429:
-            self._transport._rate_limits.observe(
+            transport._rate_limits.observe(
                 httpx.Response(
                     429,
                     headers=exc.resp_headers or {},
@@ -114,9 +105,9 @@ def _websocket_events_once(
             raise ProtocolError("WebSocket handshake failed")
         if on_connect is not None:
             on_connect()
-        last_ping = last_frame = monotonic()
+        last_ping = last_frame = time.monotonic()
         while stop is None or not stop.is_set():
-            now = monotonic()
+            now = time.monotonic()
             if now - last_frame >= 15:
                 raise ProtocolError("WebSocket heartbeat timed out")
             if now - last_ping >= 5:
@@ -139,7 +130,7 @@ def _websocket_events_once(
                         websocket.ABNF.OPCODE_PING,
                         websocket.ABNF.OPCODE_PONG,
                     }:
-                        last_frame = monotonic()
+                        last_frame = time.monotonic()
                         continue
                 else:
                     frame = conn.recv()
@@ -147,7 +138,7 @@ def _websocket_events_once(
                 continue
             if frame in (None, "", b""):
                 raise ProtocolError("WebSocket closed")
-            last_frame = monotonic()
+            last_frame = time.monotonic()
             if frame in ("pong", b"pong"):
                 continue
             try:
@@ -171,23 +162,23 @@ def _require_websocket() -> None:
 
 
 def _websocket_wakeups(
-    self: Bot,
+    transport: _Transport,
     wake: threading.Event,
     stop: threading.Event,
     *,
     refresh_auth: bool = True,
+    events: Callable[..., Iterator[UpdateEvent]],
 ) -> None:
     backoff = 1.0
     while not stop.is_set():
         try:
             stream = (
-                self.websocket_events(stop=stop)
+                events(stop=stop)
                 if refresh_auth
                 else _websocket_events_once(
-                    self,
-                    self._transport._access_token(),
+                    transport,
+                    transport._access_token(),
                     stop=stop,
-                    monotonic=time.monotonic,
                 )
             )
             for event in stream:

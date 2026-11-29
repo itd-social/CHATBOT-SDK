@@ -218,9 +218,6 @@ class Bot:
             raw=raw,
         )
 
-    def _refresh_after_401(self, rejected: str, generation: int) -> str:
-        return self._transport._refresh_after_401(rejected, generation)
-
     def upload_file(
         self,
         source: str | os.PathLike[Any] | bytes,
@@ -232,13 +229,12 @@ class Bot:
     ) -> UploadFinalizeResponse:
         """Upload bytes or a local file using the messenger's multipart-by-chunk protocol."""
         return _files.upload_file(
-            self,
+            self._transport,
             source,
             filename=filename,
             mime=mime,
             metadata=metadata,
             on_progress=on_progress,
-            open_file=open,
         )
 
     def send_file(
@@ -254,17 +250,19 @@ class Bot:
         metadata: Mapping[str, Any] | None = None,
         on_progress: Callable[[int, int], None] | None = None,
     ) -> SendResponse:
-        return _files.send_file(
-            self,
-            chat_id,
+        uploaded = self.upload_file(
             source,
-            text=text,
             filename=filename,
             mime=mime,
-            reply_to_id=reply_to_id,
-            client_message_id=client_message_id,
             metadata=metadata,
             on_progress=on_progress,
+        )
+        return self.send_message(
+            chat_id,
+            text,
+            reply_to_id=reply_to_id,
+            attachments=[uploaded["fileId"]],
+            client_message_id=client_message_id,
         )
 
     def send_photo(
@@ -280,12 +278,14 @@ class Bot:
         **kwargs: Any,
     ) -> SendResponse:
         """Send an image, optionally preparing a JPEG like the web client."""
-        return _files.send_photo(
-            self,
+        if compress:
+            source, filename, mime, metadata = _files.prepare_photo_source(
+                source, filename, metadata
+            )
+        return self.send_file(
             chat_id,
             source,
-            caption=caption,
-            compress=compress,
+            text=caption,
             filename=filename,
             mime=mime,
             metadata=metadata,
@@ -302,9 +302,19 @@ class Bot:
         **kwargs: Any,
     ) -> SendResponse:
         """Send a video; optional compression requires the ffmpeg executable."""
-        return _files.send_video(
-            self, chat_id, source, caption=caption, compress=compress, **kwargs
-        )
+        if not compress:
+            return self.send_file(chat_id, source, text=caption, **kwargs)
+        with _files.prepare_video(source) as (output_path, original_name):
+            name = Path(kwargs.pop("filename", None) or original_name).stem + ".mp4"
+            kwargs.pop("mime", None)
+            return self.send_file(
+                chat_id,
+                output_path,
+                text=caption,
+                filename=name,
+                mime="video/mp4",
+                **kwargs,
+            )
 
     def send_music(
         self,
@@ -315,7 +325,7 @@ class Bot:
         **kwargs: Any,
     ) -> SendResponse:
         """Send an audio file without transcoding."""
-        return _files.send_music(self, chat_id, source, caption=caption, **kwargs)
+        return self.send_file(chat_id, source, text=caption, **kwargs)
 
     def send_audio(
         self,
@@ -325,7 +335,7 @@ class Bot:
         caption: str = "",
         **kwargs: Any,
     ) -> SendResponse:
-        return _files.send_audio(self, chat_id, source, caption=caption, **kwargs)
+        return self.send_music(chat_id, source, caption=caption, **kwargs)
 
     def get_user(self, user_id_or_username: str) -> User:
         """Fetch a user profile by ID or username; optional @ is accepted."""
@@ -369,9 +379,7 @@ class Bot:
 
     def download_banner(self, url: str, destination: str | os.PathLike[Any]) -> Path:
         """Download a profile banner from ITD's CDN without sending authentication."""
-        return _files.download_banner(
-            self, url, destination, client_factory=httpx.Client
-        )
+        return _files.download_banner(self._transport, url, destination)
 
     def get_chats(
         self, *, limit: int | None = None, before: str | None = None
@@ -772,7 +780,7 @@ class Bot:
 
     def create_file_session(self) -> None:
         """Create the short-lived browser file cookie in this client's cookie jar."""
-        return _files.create_file_session(self)
+        return _files.create_file_session(self._transport)
 
     def download_file(
         self,
@@ -782,12 +790,12 @@ class Bot:
         destination: str | os.PathLike[Any] | None = None,
     ) -> bytes | Path:
         """Resolve a chat attachment and download it; destination streams to a new file."""
-        return _files.download_file(self, chat_id, file_id, destination=destination)
-
-    def _read_download(
-        self, response: httpx.Response, destination: str | os.PathLike[Any] | None
-    ) -> bytes | Path:
-        return _files._read_download(self, response, destination)
+        return _files.download_file(
+            self._transport,
+            self.get_file_links(chat_id, [file_id]),
+            file_id,
+            destination=destination,
+        )
 
     def get_updates(self, since: int, *, limit: int | None = None) -> UpdatesResponse:
         return _updates.get_updates(self, since, limit=limit)
@@ -814,14 +822,7 @@ class Bot:
         ``stop`` interrupts receiving and backoff; an active HTTP refresh waits
         for the configured HTTP timeout. Use polling to recover event gaps.
         """
-        yield from _websocket.websocket_events(self, stop=stop, pause_wait=pause)
-
-    def _websocket_events_once(
-        self, access_token: str, *, stop: threading.Event | None
-    ) -> Iterator[UpdateEvent]:
-        yield from _websocket._websocket_events_once(
-            self, access_token, stop=stop, monotonic=time.monotonic
-        )
+        yield from _websocket.websocket_events(self._transport, stop=stop)
 
     def poll(
         self,
@@ -916,5 +917,9 @@ class Bot:
         refresh_auth: bool = True,
     ) -> None:
         return _websocket._websocket_wakeups(
-            self, wake, stop, refresh_auth=refresh_auth
+            self._transport,
+            wake,
+            stop,
+            refresh_auth=refresh_auth,
+            events=self.websocket_events,
         )

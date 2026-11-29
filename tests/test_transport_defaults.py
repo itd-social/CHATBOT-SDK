@@ -192,7 +192,7 @@ def test_failed_automatic_socket_leaves_http_processing_active(monkeypatch):
 
     bot, _ = owned_bot(monkeypatch, answer)
 
-    def unavailable(bot, token, *, stop, monotonic):
+    def unavailable(bot, token, *, stop, on_connect=None):
         attempted.set()
         raise OSError("fictional socket failure")
 
@@ -228,7 +228,7 @@ def test_typing_and_presence_do_not_waste_http_poll_budget(monkeypatch, kind):
     client = httpx.Client(transport=httpx.MockTransport(lambda request: batch()))
     bot = Bot("FICTIONAL_TOKEN", client=client)
 
-    def frames(bot, token, *, stop, monotonic):
+    def frames(bot, token, *, stop, on_connect=None):
         yield {"type": "typing"}
         yield {"type": "presence"}
         assert not wake.is_set()

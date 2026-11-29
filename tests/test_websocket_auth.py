@@ -54,7 +54,7 @@ def install(monkeypatch, sockets):
     install_websocket(monkeypatch, module)
     waits = []
     monkeypatch.setattr(
-        "itd_bot.client.pause", lambda stop, delay: waits.append(delay) or False
+        "itd_bot._websocket.pause", lambda stop, delay: waits.append(delay) or False
     )
     return calls, waits
 
@@ -197,7 +197,7 @@ def test_stop_prevents_auth_refresh_and_reconnect(monkeypatch, when):
         stop.set()
         return True
 
-    monkeypatch.setattr("itd_bot.client.pause", pause)
+    monkeypatch.setattr("itd_bot._websocket.pause", pause)
     transport = Transport()
     with transport.client() as client:
         assert list(bot(client).websocket_events(stop=stop)) == []

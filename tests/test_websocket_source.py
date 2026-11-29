@@ -522,7 +522,6 @@ def test_bad_sequence_or_unsequenced_message_uses_http_without_logging_payload(
 
 @pytest.mark.parametrize("code", [4001, 4003])
 def test_source_uses_existing_auth_refresh_and_rotated_cookie(monkeypatch, code):
-    import itd_bot._ws_source as module
 
     server, stop = Server(monkeypatch), threading.Event()
     ws = sys.modules["websocket"]
@@ -551,7 +550,7 @@ def test_source_uses_existing_auth_refresh_and_rotated_cookie(monkeypatch, code)
 
     monkeypatch.setattr(ws, "create_connection", connect)
     monkeypatch.setattr(
-        module, "pause", lambda stop, delay: pauses.append(delay) or False
+        "itd_bot._websocket.pause", lambda stop, delay: pauses.append(delay) or False
     )
     transport = Transport(default=answer)
     bot = transport.bot(

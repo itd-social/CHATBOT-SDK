@@ -91,9 +91,8 @@ class WebSocketUpdates:
             try:
                 with closing(
                     websocket_events(
-                        self._bot,
+                        self._bot._transport,
                         stop=self._closing,
-                        pause_wait=pause,
                         on_connect=lambda: self._put(_CONNECTED),
                     )
                 ) as stream:
