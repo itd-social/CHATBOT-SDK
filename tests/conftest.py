@@ -21,7 +21,7 @@ def no_live_websocket(monkeypatch):
 @pytest.fixture(autouse=True)
 def isolate_legacy_rate_limits(request, monkeypatch):
     """Keep transport tests independent of wall-clock pacing and shared clients."""
-    if request.module.__name__.endswith("test_request_pacing"):
+    if request.module.__name__.endswith("test_rate_limits"):
         return
     monkeypatch.setattr(
         "itd_bot._transport.default_limiter",

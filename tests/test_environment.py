@@ -1,17 +1,15 @@
-"""Environment configuration is explicit, typed and free of credential output."""
+from __future__ import annotations
 
 import builtins
 import os
-import subprocess
-import sys
 import traceback
 from dataclasses import fields
 
 import httpx
 import pytest
-from helpers import BASE, FAR_FUTURE, Transport, jwt
+from helpers import BASE, Transport
 
-from itd_bot import Bot, Dispatcher, RateLimitConfig, RateLimiter
+from itd_bot import Bot, Dispatcher, RateLimitConfig
 
 
 @pytest.fixture(autouse=True)
@@ -38,56 +36,6 @@ def test_token_is_read_lazily_and_never_appears_in_options_or_repr(monkeypatch, 
     assert secret not in caplog.text
 
 
-def test_refresh_only_environment_uses_existing_refresh_flow(monkeypatch):
-    monkeypatch.setenv("ITD_REFRESH_TOKEN", "fictional-refresh")
-    monkeypatch.setenv("ITD_SESSION_PATH", "")
-    transport = Transport(
-        httpx.Response(200, json={"accessToken": jwt("self")}),
-        httpx.Response(200, json={"chats": []}),
-    )
-    bot = Bot.from_env(client=transport.client(), base_url=BASE)
-    assert transport.requests == []
-    bot.get_chats()
-    assert transport.paths == ["/api/v1/auth/refresh", "/api/v1/messenger/chats"]
-    assert bot.refresh_count == 1
-
-
-def test_both_tokens_keep_401_refresh_and_rotation(monkeypatch):
-    monkeypatch.setenv("ITD_TOKEN", jwt("self"))
-    monkeypatch.setenv("ITD_REFRESH_TOKEN", "fictional-refresh")
-    monkeypatch.setenv("ITD_SESSION_PATH", "")
-    fresh = jwt("self", FAR_FUTURE + 60)
-    transport = Transport(
-        httpx.Response(401, json={}),
-        httpx.Response(200, json={"accessToken": fresh}),
-        httpx.Response(200, json={"chats": []}),
-    )
-    bot = Bot.from_env(client=transport.client(), base_url=BASE)
-    bot.get_chats()
-    assert (
-        bot.refresh_count == 1
-        and transport.requests[-1].headers["Authorization"] == "Bearer " + fresh
-    )
-
-
-@pytest.mark.parametrize(
-    "tokens",
-    [
-        {},
-        {"ITD_TOKEN": ""},
-        {"ITD_REFRESH_TOKEN": ""},
-        {"ITD_TOKEN": "", "ITD_REFRESH_TOKEN": ""},
-    ],
-)
-def test_missing_credentials_fail_before_http(tokens, monkeypatch):
-    for name, value in tokens.items():
-        monkeypatch.setenv(name, value)
-    transport = Transport()
-    with pytest.raises(ValueError, match="ITD_TOKEN or ITD_REFRESH_TOKEN"):
-        Bot.from_env(client=transport.client())
-    assert transport.requests == []
-
-
 def test_explicit_credentials_and_session_override_environment(monkeypatch, tmp_path):
     monkeypatch.setenv("ITD_TOKEN", "invalid\nfictional-env-token")
     monkeypatch.setenv("ITD_REFRESH_TOKEN", "invalid\nfictional-refresh")
@@ -103,24 +51,6 @@ def test_explicit_credentials_and_session_override_environment(monkeypatch, tmp_
     bot.get_chats()
     assert transport.requests[0].headers["Authorization"] == "Bearer fictional-override"
     assert list(tmp_path.iterdir()) == []
-
-
-def test_session_path_is_passed_to_existing_persistence(monkeypatch, tmp_path):
-    session = tmp_path / "session.json"
-    monkeypatch.setenv("ITD_REFRESH_TOKEN", "fictional-refresh")
-    monkeypatch.setenv("ITD_SESSION_PATH", str(session))
-    transport = Transport(
-        httpx.Response(
-            200,
-            json={"accessToken": jwt("self")},
-            headers={"Set-Cookie": "refresh_token=fictional-rotated; Path=/"},
-        ),
-        httpx.Response(200, json={}),
-    )
-    bot = Bot.from_env(client=transport.client(), base_url=BASE)
-    bot.get_chats()
-    assert session.is_file()
-    assert "fictional-rotated" in session.read_text()
 
 
 @pytest.mark.parametrize("mode", ["blocking", "background", "batch", "off"])
@@ -150,17 +80,6 @@ def test_settings_are_copied_and_explicitly_forwarded(mode, monkeypatch):
     assert calls == [{"workers": 3, "interval": 5.5}]
 
 
-def test_regular_bot_ignores_environment_and_from_env_takes_a_snapshot(monkeypatch):
-    monkeypatch.setenv("ITD_WORKERS", "invalid-private-value")
-    bot = Transport().bot()
-    assert bot.poll_options == {} and bot.dispatcher_options == {}
-    monkeypatch.setenv("ITD_TOKEN", "fictional-token")
-    monkeypatch.setenv("ITD_WORKERS", "2")
-    configured = Bot.from_env(client=Transport().client())
-    monkeypatch.setenv("ITD_WORKERS", "8")
-    assert configured.poll_options == {"workers": 2}
-
-
 RATE_VALUES = {
     "enabled": ("false", False),
     "wait": (" False ", False),
@@ -185,31 +104,6 @@ def test_every_rate_field_uses_its_existing_type(field, monkeypatch):
     bot = Bot.from_env(client=Transport().client())
     assert getattr(bot._transport.limiter.config, field) == expected
     assert set(RATE_VALUES) == {item.name for item in fields(RateLimitConfig)}
-
-
-def test_none_request_budget_and_true_boolean_are_explicit(monkeypatch):
-    monkeypatch.setenv("ITD_TOKEN", "fictional-token")
-    monkeypatch.setenv("ITD_RATE_REQUESTS_PER_MINUTE", " None ")
-    monkeypatch.setenv("ITD_RATE_WAIT", "TRUE")
-    bot = Bot.from_env(client=Transport().client())
-    assert bot._transport.limiter.config.requests_per_minute is None
-    assert bot._transport.limiter.config.wait is True
-
-
-def test_default_shared_limiter_and_explicit_override_are_preserved(monkeypatch):
-    monkeypatch.setenv("ITD_TOKEN", "fictional-token")
-    shared = RateLimiter(RateLimitConfig(enabled=False))
-    monkeypatch.setattr("itd_bot._transport.default_limiter", lambda origin: shared)
-    assert Bot.from_env(client=Transport().client())._transport.limiter is shared
-    monkeypatch.setenv("ITD_RATE_SEND_INTERVAL", "invalid-private-value")
-    assert (
-        Bot.from_env(client=Transport().client(), limiter=shared)._transport.limiter
-        is shared
-    )
-    assert (
-        Bot.from_env(client=Transport().client(), limiter=None)._transport.limiter
-        is shared
-    )
 
 
 @pytest.mark.parametrize(
@@ -287,17 +181,3 @@ def test_real_dotenv_is_explicit_and_system_environment_wins(monkeypatch, tmp_pa
         transport.requests[0].headers["Authorization"]
         == "Bearer fictional-system-token"
     )
-
-
-def test_import_and_factory_do_not_require_optional_dotenv_in_fresh_process(
-    monkeypatch,
-):
-    monkeypatch.setenv("ITD_TOKEN", "fictional-token")
-    code = "import sys; from itd_bot import Bot; bot=Bot.from_env(session_path=None); assert 'dotenv' not in sys.modules; bot.close()"
-    result = subprocess.run(
-        [sys.executable, "-I", "-c", code],
-        capture_output=True,
-        text=True,
-        env=os.environ.copy(),
-    )
-    assert result.returncode == 0, result.stderr

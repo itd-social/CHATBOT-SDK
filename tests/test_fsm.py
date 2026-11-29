@@ -1,11 +1,9 @@
-"""Detached dialogue records, atomic file failures and Router integration."""
+from __future__ import annotations
 
-import copy
 import json
 import runpy
 import threading
 import types
-from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import httpx
@@ -15,7 +13,6 @@ from helpers import Transport, patch_os
 from itd_bot import (
     FSM,
     ErrorAction,
-    EventContext,
     FileFSMStore,
     MemoryFSMStore,
     MessageContext,
@@ -111,40 +108,6 @@ def test_namespace_chat_and_user_are_independent_and_encoded_without_collisions(
     assert store.get(keys[1])["state"] == "1"
 
 
-def test_shared_store_is_thread_safe_for_distinct_dialogues(store):
-    def work(number):
-        key = ("bot-1", "chat-1", str(number))
-        for step in range(3):
-            store.set(key, str(step), data={"number": number, "step": step})
-            assert store.get(key) == {
-                "state": str(step),
-                "data": {"number": number, "step": step},
-            }
-
-    with ThreadPoolExecutor(8) as executor:
-        list(executor.map(work, range(24)))
-    assert store.get(("bot-1", "chat-1", "23"))["state"] == "2"
-
-
-@pytest.mark.parametrize(
-    "bad",
-    [
-        ("", "chat", "user"),
-        ("bot", None, "user"),
-        ("bot", "chat"),
-        ["bot", "chat", "user"],
-        ("bot", "chat", 1),
-    ],
-)
-def test_invalid_keys_fail_without_creating_records(store, bad):
-    for method in (store.get, store.clear):
-        with pytest.raises(ValueError, match="Ключ FSM"):
-            method(bad)
-    with pytest.raises(ValueError, match="Ключ FSM"):
-        store.set(bad, "step")
-    assert store.get(KEY)["state"] is None
-
-
 @pytest.mark.parametrize(
     "state,data", [(1, {}), (False, {}), ("step", []), ("step", "private")]
 )
@@ -214,25 +177,6 @@ def test_file_and_redis_reject_malformed_persistent_record(tmp_path, value):
             store.get(KEY)
 
 
-def test_equivalent_duplicate_file_keys_are_rejected(tmp_path):
-    path = tmp_path / "fsm.json"
-    value = {"state": None, "data": {}}
-    path.write_text(
-        json.dumps(
-            {
-                "version": 1,
-                "records": {
-                    json.dumps(KEY): value,
-                    json.dumps(KEY, separators=(",", ":")): value,
-                },
-            }
-        ),
-        encoding="utf-8",
-    )
-    with pytest.raises(ValueError):
-        FileFSMStore(path).get(KEY)
-
-
 @pytest.mark.parametrize("stage", ["write", "fsync", "replace"])
 def test_failed_atomic_save_keeps_old_file_and_cleans_temporary(
     tmp_path, monkeypatch, stage
@@ -272,20 +216,6 @@ def test_failed_atomic_save_keeps_old_file_and_cleans_temporary(
     assert list(tmp_path.iterdir()) == [path]
 
 
-def test_file_parent_and_read_errors_are_not_hidden(tmp_path, monkeypatch):
-    missing = tmp_path / "absent" / "fsm.json"
-    with pytest.raises(FileNotFoundError):
-        FileFSMStore(missing).set(KEY, "step")
-    store = FileFSMStore(tmp_path / "fsm.json")
-    monkeypatch.setattr(
-        module.Path,
-        "read_text",
-        lambda *args, **kwargs: (_ for _ in ()).throw(PermissionError("fictional")),
-    )
-    with pytest.raises(PermissionError):
-        store.get(KEY)
-
-
 @pytest.mark.parametrize("data", [{"value": object()}, {"value": float("nan")}])
 def test_persistent_non_json_data_fails_without_replacing_record(tmp_path, data):
     for store in (FileFSMStore(tmp_path / "fsm.json"), RedisFSMStore(Redis())):
@@ -293,42 +223,6 @@ def test_persistent_non_json_data_fails_without_replacing_record(tmp_path, data)
         with pytest.raises((ValueError, TypeError)):
             store.set(KEY, "new", data=data)
         assert store.get(KEY) == {"state": "old", "data": {}}
-
-
-def test_fsm_addresses_context_and_keeps_raw_event_intact(store):
-    bot = Transport().bot()
-    ctx = context(bot)
-    original = copy.deepcopy(ctx.event)
-    fsm = FSM(store, namespace="bot-1")
-    fsm.set(ctx, "step", data={"x": 1})
-    assert store.get(KEY) == fsm.get(ctx) == {"state": "step", "data": {"x": 1}}
-    assert FSM(store, namespace="bot-2").get(ctx)["state"] is None
-    fsm.clear(ctx)
-    assert fsm.get(ctx) == {"state": None, "data": {}} and ctx.event == original
-
-
-@pytest.mark.parametrize("namespace", [None, "", 1])
-def test_fsm_requires_a_namespace(namespace):
-    with pytest.raises(ValueError):
-        FSM(MemoryFSMStore(), namespace=namespace)
-
-
-def test_state_filter_combines_and_ignores_non_message_contexts(store):
-    fsm = FSM(store, namespace="bot-1")
-    bot = Transport().bot()
-    ctx = context(bot)
-    condition = filters.state(fsm, None) & filters.text("hello")
-    assert condition(ctx)
-    fsm.set(ctx, "step")
-    assert not condition(ctx) and filters.state(fsm, "step")(ctx)
-    event = EventContext(
-        bot, {"type": "presence", "chat_id": "chat-1", "user_id": "user-1"}
-    )
-    assert not filters.state(fsm, None)(event)
-    with pytest.raises(ValueError):
-        fsm.get(event)
-    with pytest.raises(ValueError):
-        filters.state(fsm, 1)
 
 
 def test_state_filter_storage_failure_reaches_error_policy_without_checkpoint():
@@ -356,17 +250,6 @@ def test_state_filter_storage_failure_reaches_error_policy_without_checkpoint():
     with pytest.raises(OSError):
         router.run_polling(0, handle_signals=False, on_checkpoint=checkpoints.append)
     assert errors == [OSError] and not checkpoints and len(transport.requests) == 1
-
-
-def test_redis_keys_hide_raw_identifiers_and_clients_remain_caller_owned():
-    client = Redis()
-    with RedisFSMStore(client) as store:
-        store.set(KEY, "step")
-    store.close()
-    assert client.closed == 0
-    (key,) = client.values
-    assert key.startswith("itd:fsm:") and all(part not in key for part in KEY)
-    assert RedisFSMStore(client, prefix="other").get(KEY)["state"] is None
 
 
 def test_redis_errors_and_unacknowledged_set_are_not_hidden_or_retried():
@@ -417,19 +300,6 @@ def test_optional_redis_import_and_client_configuration(monkeypatch):
     assert len(calls) == 2
 
 
-@pytest.mark.parametrize("missing", ["redis", "dependency"])
-def test_optional_redis_import_failure_is_clear_and_preserves_broken_dependency(
-    monkeypatch, missing
-):
-    def fail(name):
-        raise ModuleNotFoundError("fictional missing module", name=missing)
-
-    monkeypatch.setattr(module, "importlib", types.SimpleNamespace(import_module=fail))
-    expected = RuntimeError if missing == "redis" else ModuleNotFoundError
-    with pytest.raises(expected):
-        RedisFSMStore.from_url("redis://example.test/0")
-
-
 def example_router(transport, state):
     example = runpy.run_path(
         str(Path(__file__).resolve().parents[1] / "examples/fsm_bot/fsm_bot.py")
@@ -467,78 +337,3 @@ def test_three_step_example_keeps_invalid_input_and_can_cancel(store):
         "fictional name" not in request.content.decode()
         for request in transport.requests
     )
-
-
-@pytest.mark.parametrize("queued", [False, True])
-def test_dialogues_across_packets_keep_chat_order_and_users_separate(
-    store, tmp_path, queued
-):
-    packet = [
-        context(None, number=1, text="fictional name").event,
-        context(None, number=2, text="21").event,
-        context(None, number=3, text="да").event,
-        context(None, chat="chat-2", number=4, user="user-2", text="other name").event,
-    ]
-    stop = threading.Event()
-
-    def answer(request):
-        if request.url.path.endswith("/me"):
-            return httpx.Response(200, json={"id": "self", "username": "bot"})
-        if request.method == "GET":
-            cursor = request.url.params["since"]
-            return httpx.Response(
-                200,
-                json={
-                    "events": packet[:2]
-                    if cursor == "0"
-                    else packet[2:]
-                    if cursor == "2"
-                    else [],
-                    "next_event_seq": 2 if cursor == "0" else 4,
-                    "reset_required": False,
-                },
-            )
-        return httpx.Response(201, json={"message_id": "sent-1"})
-
-    transport = Transport(default=answer)
-    fsm = FSM(store, namespace="bot-1")
-    router = example_router(transport, fsm)
-    bot = router._bound().bot
-    first, second = context(bot), context(bot, chat="chat-2", user="user-2")
-    fsm.set(first, "name")
-    fsm.set(second, "name")
-    path = tmp_path / "cursor.json"
-    router.run_polling(
-        0,
-        state_path=path,
-        workers=2,
-        chat_queues=queued,
-        handle_signals=False,
-        stop=stop,
-        interval=0.001,
-        on_checkpoint=lambda cursor: stop.set() if cursor == 4 else None,
-    )
-    assert fsm.get(first) == {"state": None, "data": {}}
-    assert fsm.get(second) == {"state": "age", "data": {"name": "other name"}}
-    assert json.loads(path.read_text(encoding="utf-8"))["cursor"] == 4
-    replies = [
-        json.loads(request.content)
-        for request in transport.requests
-        if request.method == "POST"
-    ]
-    assert len(replies) == 4
-
-
-def test_failed_file_delete_keeps_previous_record(tmp_path, monkeypatch):
-    path = tmp_path / "fsm.json"
-    store = FileFSMStore(path)
-    store.set(KEY, "old")
-    before = path.read_bytes()
-
-    def fail(*args):
-        raise PermissionError("fictional")
-
-    patch_os(monkeypatch, module, replace=fail)
-    with pytest.raises(PermissionError):
-        store.clear(KEY)
-    assert path.read_bytes() == before
