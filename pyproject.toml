@@ -51,6 +51,7 @@ no_implicit_optional = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+faulthandler_timeout = 60
 
 [[tool.mypy.overrides]]
 module = ["websocket", "websocket.*", "PIL", "PIL.*"]

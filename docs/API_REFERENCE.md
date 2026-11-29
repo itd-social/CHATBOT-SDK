@@ -228,7 +228,6 @@ Router.from_bot(bot, **kwargs)
 
 ```sh
 python -m pip install -e ".[dev]"
-python -m mypy itd_bot
 python -m mypy --strict itd_bot
 ```
 
