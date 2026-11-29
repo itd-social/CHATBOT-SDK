@@ -8,7 +8,7 @@ _STYLES = {"bold", "italic", "underline", "strike", "code", "spoiler", "text_lin
 
 def utf16_length(text: str) -> int:
     """Count UTF-16 code units, as JavaScript String.length does."""
-    return len(text.encode("utf-16-le")) // 2
+    return len(text.encode("utf-16-le", errors="surrogatepass")) // 2
 
 
 class Text:
