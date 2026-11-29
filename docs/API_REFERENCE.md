@@ -220,7 +220,7 @@ Router.from_bot(bot, **kwargs)
 - `request(method, path, params=None, json=None)` — к маршрутам `/api/v1/messenger`.
 - `api_request(method, path, params=None, json=None, content=None, files=None, headers=None, raw=False)` — к путям `/api/` и `/v1/` вашего сервера. Одновременно можно передать только один из `json`, `content`, `files`. `raw=True` вернёт `httpx.Response`. Перенаправления отключены.
 
-Структуры `attachments`, `entities` и `reactions` остаются сырым JSON, а за корректность экспериментальных запросов отвечаете вы. Какие маршруты вообще существуют, смотрите в [списке маршрутов](ROUTE_INVENTORY.md).
+Структуры `attachments`, `entities` и `reactions` остаются сырым JSON, а за корректность экспериментальных запросов отвечаете вы.
 
 ## Поддержка типов
 

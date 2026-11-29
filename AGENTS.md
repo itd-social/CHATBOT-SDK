@@ -11,7 +11,7 @@
    - выпуск и публикация: `RELEASING.md`, `docs/PUBLISHING.md`;
    - установка и первый бот: `README.md`, `docs/GETTING_STARTED.md`;
    - интерфейс: `docs/USAGE.md`, `docs/API_REFERENCE.md`;
-   - сессия: `docs/AUTH.md`; лимиты: `docs/RATE_LIMITS.md`; маршруты: `docs/ROUTE_INVENTORY.md`;
+   - сессия: `docs/AUTH.md`; лимиты: `docs/RATE_LIMITS.md`;
    - как писать документацию: `docs/WRITING_DOCS.md`.
 3. Если документация и код расходятся, верьте коду и бандлу. Ни документация, ни серверная спецификация не безошибочны.
 4. Не создавайте новую копию репозитория или ветку без нужды. Перед любыми изменениями истории проверьте состояние Git.

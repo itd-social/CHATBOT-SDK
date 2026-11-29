@@ -74,7 +74,6 @@ python -m itd_bot init my-bot
 | Посмотреть примеры | [Папка examples](examples/) |
 | Узнать, что изменилось | [История изменений](CHANGELOG.md) |
 | Опубликовать SDK в PyPI | [Публикация](docs/PUBLISHING.md) |
-| Изучить маршруты ИТД | [Список маршрутов](docs/ROUTE_INVENTORY.md) |
 
 ## Примеры
 
