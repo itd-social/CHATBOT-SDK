@@ -29,13 +29,33 @@ from .polling import (
 from .read_marks import _BatchReads
 from .schemas import MessagePayload, UpdateEvent
 
-_COMMAND = re.compile(r"^/([A-Za-z0-9_]{1,32})(?:@([A-Za-z0-9_]{1,64}))?(?=\s|$)")
+
+def _command_pattern(prefix: str) -> re.Pattern[str]:
+    return re.compile(
+        "^"
+        + re.escape(prefix)
+        + r"([A-Za-z0-9_]{1,32})(?:@([A-Za-z0-9_]{1,64}))?(?=\s|$)"
+    )
+
+
+_COMMAND = _command_pattern("/")
 _READ_MODES = frozenset({"background", "blocking", "batch", "off"})
 _log = logging.getLogger(__name__)
 _Handler = TypeVar("_Handler", bound=Callable[..., Any])
 _ErrorHandler = TypeVar(
     "_ErrorHandler", bound=Callable[[Exception, UpdateEvent], ErrorAction | None]
 )
+
+
+_Bound = TypeVar("_Bound")
+
+
+def _from_bot(
+    factory: Callable[..., _Bound], bot: Bot, kwargs: dict[str, Any]
+) -> _Bound:
+    profile = bot.get_me()
+    kwargs.setdefault("username", profile.username)
+    return factory(bot, self_user_id=profile.id, **kwargs)
 
 
 @dataclass(frozen=True)
@@ -126,9 +146,7 @@ class Dispatcher:
 
     @classmethod
     def from_bot(cls, bot: Bot, **kwargs: Any) -> Dispatcher:
-        profile = bot.get_me()
-        kwargs.setdefault("username", profile.username)
-        return cls(bot, self_user_id=profile.id, **kwargs)
+        return _from_bot(cls, bot, kwargs)
 
     def __enter__(self) -> Dispatcher:
         return self

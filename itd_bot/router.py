@@ -12,7 +12,7 @@ from typing import Any, Final, TypeVar, overload
 
 from .client import Bot
 from .context import EventContext, MessageContext
-from .dispatcher import Dispatcher
+from .dispatcher import Dispatcher, _from_bot
 from .filters import Context, Filter, _synchronous, predicate
 from .polling import ErrorAction
 from .schemas import MessagePayload, UpdateEvent
@@ -111,9 +111,7 @@ class Router:
 
     @classmethod
     def from_bot(cls, bot: Bot, **kwargs: Any) -> Router:
-        profile = bot.get_me()
-        kwargs.setdefault("username", profile.username)
-        return cls(bot, self_user_id=profile.id, **kwargs)
+        return _from_bot(cls, bot, kwargs)
 
     def __enter__(self) -> Router:
         return self

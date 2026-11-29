@@ -8,7 +8,7 @@ from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
 
 from .context import EventContext, MessageContext
-from .dispatcher import CommandContext
+from .dispatcher import CommandContext, _command_pattern
 from .stickers import message_stickers
 
 if TYPE_CHECKING:
@@ -158,11 +158,7 @@ def command(name: str, prefix: str = "/") -> Filter:
     name = name.removeprefix(prefix).lower()
     if re.fullmatch(r"[a-z0-9_]{1,32}", name) is None:
         raise ValueError("Invalid command name")
-    pattern = re.compile(
-        "^"
-        + re.escape(prefix)
-        + r"([A-Za-z0-9_]{1,32})(?:@([A-Za-z0-9_]{1,64}))?(?=\s|$)"
-    )
+    pattern = _command_pattern(prefix)
 
     def match(context: Context, username: str | None) -> Context | None:
         if not isinstance(context, MessageContext) or not isinstance(context.text, str):
