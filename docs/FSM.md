@@ -8,18 +8,15 @@ from itd_bot import FSM, Bot, MemoryFSMStore, Router, filters
 fsm = FSM(MemoryFSMStore(), namespace="name-bot")
 dialogue = Router()
 
-
 @dialogue.message(filters.command("start"))
 def start(ctx):
     ctx.reply("Как вас зовут?")
     fsm.set(ctx, "name")
 
-
 @dialogue.message(filters.state(fsm, "name"), lambda ctx: bool(ctx.text))
 def name(ctx):
     ctx.reply("Спасибо за ответ!")
     fsm.clear(ctx)
-
 
 with Bot.from_env() as bot:
     router = Router.from_bot(bot, **bot.dispatcher_options)
@@ -86,7 +83,7 @@ with RedisFSMStore.from_url(
 
 ## Порядок, ошибки и повторы
 
-Включите [очереди по чатам](CHAT_QUEUES.md): `chat_queues=True` сохраняет порядок обработки одного чата между пакетами и позволяет читать новые пакеты, пока работают обработчики. Разные чаты продолжают работать параллельно.
+Включите [очереди по чатам](USAGE.md#очереди-по-чатам): `chat_queues=True` сохраняет порядок обработки одного чата между пакетами и позволяет читать новые пакеты, пока работают обработчики. Разные чаты продолжают работать параллельно.
 
 В одном `run_polling` обычный режим `chat_queues=False` тоже сохраняет порядок чата: события группируются по чату, затем цикл ждёт весь пакет. Его ограничение — долгий обработчик задерживает чтение следующего пакета и новые сообщения остальных чатов. Прямые одновременные вызовы `handle()` и несколько циклов polling между собой не сериализуются.
 
@@ -103,5 +100,5 @@ with RedisFSMStore.from_url(
 ## Что дальше
 
 - [Фильтры и middleware Router](ROUTER.md)
-- [Очереди и сохранение курсора](CHAT_QUEUES.md)
+- [Очереди и сохранение курсора](USAGE.md#очереди-по-чатам)
 - [Запускаемая анкета](../examples/fsm_bot/README.md)

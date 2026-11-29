@@ -7,11 +7,9 @@ from itd_bot import Bot, CommandContext, MessageContext, Router, filters
 
 commands = Router()
 
-
 @commands.message(filters.command("start"))
 def start(ctx: CommandContext) -> None:
     ctx.reply("Здравствуйте! Напишите /start текст")
-
 
 with Bot.from_env() as bot:
     router = Router.from_bot(bot, match="first", **bot.dispatcher_options)
@@ -28,16 +26,13 @@ with Bot.from_env() as bot:
 def chat_message(ctx):
     ctx.reply("Сообщение получено")
 
-
 @commands.message(filters.text("помощь") | filters.regex(r"^help\b"))
 def help_message(ctx):
     ctx.reply("Напишите /start")
 
-
 @commands.message(filters.command("echo", prefix="!"), lambda ctx: bool(ctx.args))
 def echo(ctx):
     ctx.reply(ctx.args)
-
 
 @commands.on_event("message_edited", filters.event_type("message_edited"))
 def edited(ctx):
@@ -83,7 +78,7 @@ Middleware вызывается после фильтров для каждог�
 
 ## Ошибки, прочтение и повторы
 
-Корень использует прежние настройки [прочтения и дедупликации](USAGE.md#защита-от-повторной-обработки), typing, [очередей по чатам](CHAT_QUEUES.md), курсора и остановки. Прочтение выполняется до фильтров и обработчиков, в том числе для неподходящих сообщений. В режиме `batch` сохраняется одна отметка на чат за пакет. Для всей выбранной цепочки используется один сеанс typing; дубли пропускаются до прочтения.
+Корень использует прежние настройки [прочтения и дедупликации](USAGE.md#защита-от-повторной-обработки), typing, [очередей по чатам](USAGE.md#очереди-по-чатам), курсора и остановки. Прочтение выполняется до фильтров и обработчиков, в том числе для неподходящих сообщений. В режиме `batch` сохраняется одна отметка на чат за пакет. Для всей выбранной цепочки используется один сеанс typing; дубли пропускаются до прочтения.
 
 Сообщение считается обработанным после успешного завершения всей цепочки. Ошибки фильтров, middleware и обработчиков идут в прежнюю [политику `on_error`](USAGE.md#если-обработчик-упал); при прямом `handle()` исключение выходит вызывающему коду. `ResetRequired` продолжает выходить из polling.
 
