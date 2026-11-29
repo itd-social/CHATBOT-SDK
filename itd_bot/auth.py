@@ -18,7 +18,7 @@ import httpx
 
 from .errors import APIError as APIError
 from .errors import ProtocolError, SessionStorageError, _api_error, _error_detail
-from .rate_limits import RateLimitState
+from .rate_limits import RateLimitConfig, RateLimiter
 
 
 def _validate_refresh(value: str) -> str:
@@ -54,12 +54,16 @@ class RefreshSession:
         base_url: str,
         session_path: str | os.PathLike[Any] | None,
         access_token: str | None = None,
-        rate_limits: RateLimitState | None = None,
+        rate_limits: RateLimiter | None = None,
     ):
         seed = _validate_refresh(refresh_token)
         self._seed_fingerprint = hashlib.sha256(seed.encode("ascii")).hexdigest()
         self._client = client
-        self._rate_limits = rate_limits if rate_limits is not None else RateLimitState()
+        self._rate_limits = (
+            rate_limits
+            if rate_limits is not None
+            else RateLimiter(RateLimitConfig(enabled=False, wait=False))
+        )
         self._base_url = base_url.rstrip("/")
         self._path = Path(session_path) if session_path is not None else None
         self._lock = threading.RLock()

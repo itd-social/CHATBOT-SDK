@@ -7,12 +7,14 @@ from helpers import Transport
 
 from itd_bot import APIError, Bot, ErrorAction, RateLimitError
 from itd_bot.dispatcher import Dispatcher
-from itd_bot.rate_limits import RateLimitState
+from itd_bot.rate_limits import RateLimitConfig, RateLimiter
 
 
 def test_cooldown_blocks_same_method_and_path_until_deadline():
     now = [100.0]
-    state = RateLimitState(monotonic=lambda: now[0])
+    state = RateLimiter(
+        RateLimitConfig(enabled=False, wait=False), monotonic=lambda: now[0]
+    )
     response = httpx.Response(
         429,
         headers={"Retry-After": "2.3", "X-RateLimit-Scope": "chat"},
@@ -38,7 +40,7 @@ def test_cooldown_blocks_same_method_and_path_until_deadline():
 
 @pytest.mark.parametrize("scope", ["ip_flood", "global_flood"])
 def test_global_limit_blocks_other_routes(scope):
-    state = RateLimitState(monotonic=lambda: 0)
+    state = RateLimiter(RateLimitConfig(enabled=False, wait=False), monotonic=lambda: 0)
     with pytest.raises(RateLimitError):
         state.observe(
             httpx.Response(429, headers={"X-RateLimit-Scope": scope}),
@@ -51,7 +53,11 @@ def test_global_limit_blocks_other_routes(scope):
 
 
 def test_http_date_and_frontend_fallbacks():
-    state = RateLimitState(monotonic=lambda: 0, wall_time=lambda: 1_000)
+    state = RateLimiter(
+        RateLimitConfig(enabled=False, wait=False),
+        monotonic=lambda: 0,
+        wall_time=lambda: 1_000,
+    )
     date = format_datetime(datetime.fromtimestamp(1015, timezone.utc), usegmt=True)
     for headers, method, path, expected in [
         ({"Retry-After": date}, "GET", "/x", 15),

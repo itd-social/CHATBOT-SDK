@@ -21,7 +21,7 @@ from helpers import (
 import itd_bot.auth as auth
 from itd_bot import APIError, Bot, ProtocolError, RateLimitError, SessionStorageError
 from itd_bot.auth import RefreshSession, _claims, _validate_refresh
-from itd_bot.rate_limits import RateLimitState
+from itd_bot.rate_limits import RateLimitConfig, RateLimiter
 
 SEED = "fictional-seed"
 STORED = "fictional-stored-token"
@@ -423,7 +423,11 @@ def test_refresh_http_error_becomes_api_error_and_changes_nothing(
 def test_refresh_429_sets_a_cooldown_that_blocks_the_next_attempt(tmp_path):
     transport = Transport(httpx.Response(429, headers={"Retry-After": "9"}, json={}))
     current = session(
-        tmp_path, transport, rate_limits=RateLimitState(monotonic=lambda: 100.0)
+        tmp_path,
+        transport,
+        rate_limits=RateLimiter(
+            RateLimitConfig(enabled=False, wait=False), monotonic=lambda: 100.0
+        ),
     )
     with pytest.raises(RateLimitError) as first:
         current.get_access_token()
