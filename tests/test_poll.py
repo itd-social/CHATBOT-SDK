@@ -3,6 +3,7 @@ from __future__ import annotations
 import logging
 import signal
 import threading
+import time
 
 import httpx
 import pytest
@@ -245,6 +246,12 @@ def test_stop_during_batch_finishes_it_and_leaks_no_threads(monkeypatch, workers
 
     bot.poll(0, handler, workers=workers, stop=stop, on_checkpoint=checkpoints.append)
     assert sorted(handled) == [1, 2, 3, 4] and checkpoints == [4] and cursors == [0]
+    # An earlier test may leave pool threads winding down (shutdown(wait=False) after an error).
+    deadline = time.monotonic() + 5
+    while time.monotonic() < deadline and any(
+        t.name.startswith("itd-handler") for t in threading.enumerate()
+    ):
+        time.sleep(0.01)
     assert not [t for t in threading.enumerate() if t.name.startswith("itd-handler")]
     bot.close()
 
