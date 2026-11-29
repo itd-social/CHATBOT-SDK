@@ -3,9 +3,7 @@ from __future__ import annotations
 import logging
 import os
 import threading
-import time
 import uuid
-from collections import deque
 from collections.abc import Callable, Iterator, Mapping
 from pathlib import Path
 from typing import Any, cast
@@ -28,7 +26,6 @@ from .errors import ResetRequired as ResetRequired
 from .message_ids import _uuid7
 from .polling import (
     ErrorAction,
-    pause,
 )
 from .post import Post
 from .rate_limits import RateLimiter
@@ -113,14 +110,7 @@ class Bot:
         get_retries: int = 2,
         on_protocol_error: str = "raise",
     ):
-        if not isinstance(on_protocol_error, str) or on_protocol_error not in {
-            "raise",
-            "skip",
-        }:
-            raise ValueError("on_protocol_error must be 'raise' or 'skip'")
-        self._on_protocol_error = on_protocol_error
-        self._protocol_errors: deque[Any] = deque(maxlen=32)
-        self._protocol_lock = threading.Lock()
+        self._updates = _updates._Updates(on_protocol_error)
         self._poll_options: dict[str, Any] = {}
         self._dispatcher_options: dict[str, Any] = {}
         self._transport = _transport._Transport(
@@ -798,19 +788,12 @@ class Bot:
         )
 
     def get_updates(self, since: int, *, limit: int | None = None) -> UpdatesResponse:
-        return _updates.get_updates(self, since, limit=limit)
-
-    @staticmethod
-    def _empty_updates(since: int) -> UpdatesResponse:
-        return _updates._empty_updates(since)
-
-    def _remember_protocol_error(self, fragment: Any) -> None:
-        return _updates._remember_protocol_error(self, fragment)
+        return self._updates.get(self.request, since, limit=limit)
 
     @property
     def protocol_errors(self) -> tuple[Any, ...]:
         """Copies of the last 32 skipped raw fragments; may contain private data."""
-        return _updates.protocol_errors(self)
+        return self._updates.protocol_errors
 
     def websocket_events(
         self, *, stop: threading.Event | None = None
@@ -856,14 +839,14 @@ class Bot:
 
         By default, the SDK's own client uses WebSocket wake-ups on the standard
         ITD origin, keeping events and checkpoints on HTTP. Custom clients and
-        origins and overridden update providers retain periodic polling.
+        origins retain periodic polling.
         ``websocket=False`` disables wake-ups;
         an unavailable automatic connection leaves periodic HTTP polling active.
 
         ``chat_queues=True`` reads ahead through bounded per-chat queues and
         checkpoints the contiguous completed prefix, using each event's
         ``event_seq``. ``chat_queue_size`` includes the running event. The
-        default remains the batch barrier; see docs/CHAT_QUEUES.md.
+        default remains the batch barrier; see docs/USAGE.md.
 
         A network failure or HTTP 500/502/503/504 from ``/updates`` is repeated
         with the same cursor after a pause that doubles from
@@ -882,12 +865,14 @@ class Bot:
 
         ``source="websocket"`` reads frames directly, using HTTP for bootstrap,
         gaps and disconnects. ``source="poll"`` (default) preserves HTTP polling
-        and the optional websocket wake-up mode. See docs/WEBSOCKET_SOURCE.md.
+        and the optional websocket wake-up mode. See docs/USAGE.md.
         """
         return _updates.poll(
-            self,
+            self.get_updates,
             since,
             handler,
+            transport=self._transport,
+            ws_events=self.websocket_events,
             interval=interval,
             on_checkpoint=on_checkpoint,
             websocket=websocket,
@@ -901,25 +886,4 @@ class Bot:
             chat_queues=chat_queues,
             chat_queue_size=chat_queue_size,
             source=source,
-            pause_wait=pause,
-            monotonic=time.monotonic,
-        )
-
-    @staticmethod
-    def _require_websocket() -> None:
-        return _websocket._require_websocket()
-
-    def _websocket_wakeups(
-        self,
-        wake: threading.Event,
-        stop: threading.Event,
-        *,
-        refresh_auth: bool = True,
-    ) -> None:
-        return _websocket._websocket_wakeups(
-            self._transport,
-            wake,
-            stop,
-            refresh_auth=refresh_auth,
-            events=self.websocket_events,
         )

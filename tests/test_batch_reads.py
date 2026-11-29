@@ -287,7 +287,7 @@ def test_failed_packet_is_replayed_without_repeating_successful_chat(
     router, transport, stop, trace = setup(
         [([message(1), message(2, "b")], 2)], read=read
     )
-    monkeypatch.setattr("itd_bot.client.pause", lambda stopped, delay: False)
+    monkeypatch.setattr("itd_bot._updates.pause", lambda stopped, delay: False)
     monkeypatch.setattr("itd_bot.chat_queues.pause", lambda stopped, delay: False)
     assert run(router, stop, trace, 2, queued=queued, workers=1) == ["1", "2"]
     assert sum(item[:2] == ("handler", "a") for item in trace) == 1
@@ -334,7 +334,7 @@ def test_websocket_burst_during_get_is_coalesced_without_parallel_requests(
 
     bot = Transport(default=answer).bot()
 
-    def wakeups(wake, stopped):
+    def wakeups(transport, wake, stopped, **kwargs):
         assert entered.wait(2)
         for _ in range(1000):
             wake.set()
@@ -342,8 +342,8 @@ def test_websocket_burst_during_get_is_coalesced_without_parallel_requests(
         stopped.wait(2)
         finished.set()
 
-    monkeypatch.setattr(bot, "_require_websocket", lambda: None)
-    monkeypatch.setattr(bot, "_websocket_wakeups", wakeups)
+    monkeypatch.setattr("itd_bot._websocket._require_websocket", lambda: None)
+    monkeypatch.setattr("itd_bot._websocket._websocket_wakeups", wakeups)
     bot.poll(
         0,
         lambda item: None,

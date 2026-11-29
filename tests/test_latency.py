@@ -4,6 +4,7 @@ import time
 
 import httpx
 import pytest
+from helpers import Transport
 
 from itd_bot import Bot, Dispatcher, ErrorAction
 
@@ -25,7 +26,7 @@ def message_event(chat, message_id, text="hi"):
 
 
 def test_poll_pauses_only_after_empty_batch(monkeypatch):
-    bot = Bot("fake")
+    bot = Transport().bot()
     batches = [batch([{"type": "x"}], 1), batch([{"type": "x"}], 2), batch([], 2)]
     calls, sleeps, checkpoints = [], [], []
 
@@ -38,7 +39,7 @@ def test_poll_pauses_only_after_empty_batch(monkeypatch):
         raise Stop
 
     monkeypatch.setattr(bot, "get_updates", updates)
-    monkeypatch.setattr("itd_bot._transport.time.sleep", sleep)
+    monkeypatch.setattr("itd_bot.polling.time.sleep", sleep)
     with pytest.raises(Stop):
         bot.poll(0, lambda event: None, on_checkpoint=checkpoints.append)
     assert calls == [0, 1, 2]
@@ -48,7 +49,7 @@ def test_poll_pauses_only_after_empty_batch(monkeypatch):
 
 
 def test_poll_pauses_when_cursor_does_not_advance(monkeypatch):
-    bot = Bot("fake")
+    bot = Transport().bot()
     calls, sleeps = [], []
 
     def updates(cursor):
@@ -60,7 +61,7 @@ def test_poll_pauses_when_cursor_does_not_advance(monkeypatch):
         raise Stop
 
     monkeypatch.setattr(bot, "get_updates", updates)
-    monkeypatch.setattr("itd_bot._transport.time.sleep", sleep)
+    monkeypatch.setattr("itd_bot.polling.time.sleep", sleep)
     with pytest.raises(Stop):
         bot.poll(7, lambda event: None)
     assert calls == [7] and sleeps == [(2.0, 1)]
@@ -68,7 +69,7 @@ def test_poll_pauses_when_cursor_does_not_advance(monkeypatch):
 
 
 def test_poll_websocket_burst_respects_min_fetch_interval(monkeypatch):
-    bot = Bot("fake")
+    bot = Transport().bot()
     starts = []
 
     def updates(cursor):
@@ -82,7 +83,7 @@ def test_poll_websocket_burst_respects_min_fetch_interval(monkeypatch):
             yield {"type": "typing"}
             time.sleep(0.005)
 
-    monkeypatch.setattr(bot, "_require_websocket", lambda: None)
+    monkeypatch.setattr("itd_bot._websocket._require_websocket", lambda: None)
     monkeypatch.setattr(bot, "get_updates", updates)
     monkeypatch.setattr(bot, "websocket_events", frames)
     began = time.monotonic()
@@ -111,7 +112,7 @@ def test_owned_client_keeps_connections_alive_for_a_minute(monkeypatch):
 
 
 def test_poll_websocket_frame_wakes_loop_early(monkeypatch):
-    bot = Bot("fake")
+    bot = Transport().bot()
     calls = []
     fetched_once = threading.Event()
     stops = []
@@ -130,7 +131,7 @@ def test_poll_websocket_frame_wakes_loop_early(monkeypatch):
         yield {"type": "new_message"}
         stop.wait(2)
 
-    monkeypatch.setattr(bot, "_require_websocket", lambda: None)
+    monkeypatch.setattr("itd_bot._websocket._require_websocket", lambda: None)
     monkeypatch.setattr(bot, "get_updates", updates)
     monkeypatch.setattr(bot, "websocket_events", frames)
     with pytest.raises(Stop):
@@ -141,12 +142,12 @@ def test_poll_websocket_frame_wakes_loop_early(monkeypatch):
 
 
 def test_poll_websocket_requires_extra(monkeypatch):
-    bot = Bot("fake")
+    bot = Transport().bot()
 
     def missing():
         raise RuntimeError("Install the websocket extra")
 
-    monkeypatch.setattr(bot, "_require_websocket", missing)
+    monkeypatch.setattr("itd_bot._websocket._require_websocket", missing)
     with pytest.raises(RuntimeError):
         bot.poll(0, lambda event: None, websocket=True)
     with pytest.raises(ValueError):
@@ -155,7 +156,7 @@ def test_poll_websocket_requires_extra(monkeypatch):
 
 
 def test_poll_workers_parallel_across_chats_and_ordered_within_chat(monkeypatch):
-    bot = Bot("fake")
+    bot = Transport().bot()
     events = [
         {"type": "e", "chat_id": "a", "n": 1},
         {"type": "e", "chat_id": "a", "n": 2},
@@ -188,7 +189,7 @@ def test_poll_workers_parallel_across_chats_and_ordered_within_chat(monkeypatch)
 
 
 def test_poll_workers_failure_is_not_checkpointed(monkeypatch):
-    bot = Bot("fake")
+    bot = Transport().bot()
     events = [{"type": "e", "chat_id": "a"}, {"type": "e", "chat_id": "b"}]
     monkeypatch.setattr(bot, "get_updates", lambda cursor: batch(events, 2))
     checkpoints, handled = [], []

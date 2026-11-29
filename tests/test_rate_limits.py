@@ -3,6 +3,7 @@ from email.utils import format_datetime
 
 import httpx
 import pytest
+from helpers import Transport
 
 from itd_bot import APIError, Bot, ErrorAction, RateLimitError
 from itd_bot.dispatcher import Dispatcher
@@ -101,7 +102,7 @@ def test_refresh_uses_same_global_gate():
 
 
 def test_poll_retries_fetch_but_never_replays_handler(monkeypatch):
-    bot = Bot("fake")
+    bot = Transport().bot()
     calls = []
     sleeps = []
 
@@ -115,7 +116,7 @@ def test_poll_retries_fetch_but_never_replays_handler(monkeypatch):
         raise RateLimitError(retry_after_seconds=4)
 
     monkeypatch.setattr(bot, "get_updates", updates)
-    monkeypatch.setattr("itd_bot._transport.time.sleep", sleeps.append)
+    monkeypatch.setattr("itd_bot.polling.time.sleep", sleeps.append)
     with pytest.raises(RateLimitError) as exc:
         bot.poll(1, handler, on_error=lambda error, event: ErrorAction.STOP)
     assert exc.value.retry_after_seconds == 4

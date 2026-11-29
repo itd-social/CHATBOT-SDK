@@ -15,7 +15,7 @@ from helpers import (
 )
 
 import itd_bot._websocket as ws_module
-from itd_bot import Bot, ProtocolError, RateLimitError
+from itd_bot import ProtocolError, RateLimitError
 
 TOKEN = "fictional-access-token"
 
@@ -148,13 +148,13 @@ def test_missing_websocket_extra_is_a_clear_runtime_error(monkeypatch):
     with pytest.raises(RuntimeError, match=r"itd-chatbot-sdk\[websocket\]"):
         next(bot.websocket_events())
     with pytest.raises(RuntimeError, match=r"itd-chatbot-sdk\[websocket\]"):
-        Bot._require_websocket()
+        ws_module._require_websocket()
     assert transport.requests == []
 
 
 def test_require_websocket_passes_when_the_extra_is_installed(monkeypatch):
     install(monkeypatch, Connector())
-    assert Bot._require_websocket() is None
+    assert ws_module._require_websocket() is None
 
 
 def test_failed_handshake_is_raised_as_it_is_and_sets_no_cooldown(monkeypatch):

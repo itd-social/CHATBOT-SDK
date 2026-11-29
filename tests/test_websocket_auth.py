@@ -8,6 +8,7 @@ import pytest
 from helpers import BASE, FAR_FUTURE, Transport, install_websocket, jwt
 
 from itd_bot import APIError, Bot, ProtocolError
+from itd_bot._websocket import _websocket_wakeups
 
 
 def close_frame(code):
@@ -280,7 +281,10 @@ def test_polling_wake_stream_backs_off_after_failed_auth_refresh(monkeypatch, ca
     stop, wake = Stop(), threading.Event()
     transport = Transport(*[httpx.Response(403, json={}) for _ in range(2)])
     with transport.client() as client:
-        bot(client)._websocket_wakeups(wake, stop)
+        current = bot(client)
+        _websocket_wakeups(
+            current._transport, wake, stop, events=current.websocket_events
+        )
     assert delays == [1.0, 2.0] and wake.is_set()
     assert len(calls) == 2 and len(transport.requests) == 2
     assert all(socket.closed for socket in sockets)
@@ -302,6 +306,12 @@ def test_automatic_wakeup_auth_close_does_not_rotate_http_session(monkeypatch, c
         current = bot(client)
         current.set_token(jwt("self", FAR_FUTURE))
         wake = threading.Event()
-        current._websocket_wakeups(wake, Stop(), refresh_auth=False)
+        _websocket_wakeups(
+            current._transport,
+            wake,
+            Stop(),
+            refresh_auth=False,
+            events=current.websocket_events,
+        )
         assert current.refresh_count == 0 and wake.is_set()
     assert len(calls) == 1 and socket.closed and transport.requests == []

@@ -96,7 +96,7 @@ def test_wakeups_respect_custom_clients_and_explicit_false(
     starts, handled, checkpoints = [], [], []
     stop = threading.Event()
 
-    def wakeups(wake, finished, **kwargs):
+    def wakeups(transport, wake, finished, **kwargs):
         starts.append(True)
         wake.set()
         finished.wait(3)
@@ -105,8 +105,8 @@ def test_wakeups_respect_custom_clients_and_explicit_false(
         handled.append(event)
         stop.set()
 
-    monkeypatch.setattr(bot, "_require_websocket", lambda: None)
-    monkeypatch.setattr(bot, "_websocket_wakeups", wakeups)
+    monkeypatch.setattr("itd_bot._websocket._require_websocket", lambda: None)
+    monkeypatch.setattr("itd_bot._websocket._websocket_wakeups", wakeups)
     with bot:
         kwargs = {} if option is None else {"websocket": option}
         bot.poll(0, handle, stop=stop, on_checkpoint=checkpoints.append, **kwargs)
@@ -130,7 +130,7 @@ def test_automatic_signal_fetches_http_events_with_the_same_cursor(monkeypatch):
 
     bot, _ = owned_bot(monkeypatch, answer)
 
-    def wakeups(wake, finished, **kwargs):
+    def wakeups(transport, wake, finished, **kwargs):
         assert first_fetch.wait(3)
         wake.set()
         finished.wait(3)
@@ -139,14 +139,14 @@ def test_automatic_signal_fetches_http_events_with_the_same_cursor(monkeypatch):
         seen.append(event)
         stop.set()
 
-    monkeypatch.setattr(bot, "_require_websocket", lambda: None)
-    monkeypatch.setattr(bot, "_websocket_wakeups", wakeups)
+    monkeypatch.setattr("itd_bot._websocket._require_websocket", lambda: None)
+    monkeypatch.setattr("itd_bot._websocket._websocket_wakeups", wakeups)
     with bot:
         bot.poll(0, handle, interval=30, stop=stop)
     assert cursors == ["0", "0"] and seen == [EVENT]
 
 
-def test_overridden_update_provider_keeps_its_transport(monkeypatch):
+def test_overridden_update_provider_does_not_disable_automatic_websocket(monkeypatch):
     bot, _ = owned_bot(monkeypatch, lambda request: pytest.fail("unexpected HTTP"))
     stop, starts = threading.Event(), []
     monkeypatch.setattr(
@@ -154,10 +154,13 @@ def test_overridden_update_provider_keeps_its_transport(monkeypatch):
         "get_updates",
         lambda since: {"events": [EVENT], "next_event_seq": 1, "reset_required": False},
     )
-    monkeypatch.setattr(bot, "_websocket_wakeups", lambda *args: starts.append(True))
+    monkeypatch.setattr(
+        "itd_bot._websocket._websocket_wakeups",
+        lambda *args, **kwargs: starts.append(True),
+    )
     with bot:
         bot.poll(0, lambda event: stop.set(), stop=stop)
-    assert stop.is_set() and not starts
+    assert stop.is_set() and starts
 
 
 @pytest.mark.parametrize(
@@ -173,7 +176,7 @@ def test_missing_websocket_only_falls_back_for_automatic_mode(
     def unavailable():
         raise RuntimeError("websocket unavailable")
 
-    monkeypatch.setattr(bot, "_require_websocket", unavailable)
+    monkeypatch.setattr("itd_bot._websocket._require_websocket", unavailable)
     with bot:
         if raises:
             with pytest.raises(RuntimeError, match="websocket unavailable"):
@@ -196,7 +199,7 @@ def test_failed_automatic_socket_leaves_http_processing_active(monkeypatch):
         attempted.set()
         raise OSError("fictional socket failure")
 
-    monkeypatch.setattr(bot, "_require_websocket", lambda: None)
+    monkeypatch.setattr("itd_bot._websocket._require_websocket", lambda: None)
     monkeypatch.setattr("itd_bot._websocket._websocket_events_once", unavailable)
     with bot:
         bot.poll(0, lambda event: stop.set(), stop=stop)
@@ -216,7 +219,10 @@ def test_custom_origin_and_stopped_poll_do_not_open_automatic_socket(
         lambda request: requests.append(True) or batch([EVENT]),
         base_url="https://xn--d1ah4a.com" if stopped else "https://example.test",
     )
-    monkeypatch.setattr(bot, "_websocket_wakeups", lambda *args: starts.append(True))
+    monkeypatch.setattr(
+        "itd_bot._websocket._websocket_wakeups",
+        lambda *args, **kwargs: starts.append(True),
+    )
     with bot:
         bot.poll(0, lambda event: stop.set(), stop=stop)
     assert not starts and bool(requests) != stopped
@@ -238,4 +244,8 @@ def test_typing_and_presence_do_not_waste_http_poll_budget(monkeypatch, kind):
 
     monkeypatch.setattr("itd_bot._websocket._websocket_events_once", frames)
     with client, bot:
-        bot._websocket_wakeups(wake, stop, refresh_auth=False)
+        from itd_bot._websocket import _websocket_wakeups
+
+        _websocket_wakeups(
+            bot._transport, wake, stop, refresh_auth=False, events=bot.websocket_events
+        )
