@@ -11,6 +11,7 @@ from typing import Any, cast
 from ._transport import _id, _Transport
 from .actions import ChatAction, _action_body
 from .errors import MessageValidationError, ProtocolError
+from .formatting import utf16_length
 from .schemas import (
     ChatPayload,
     ChatsResponse,
@@ -22,8 +23,7 @@ from .schemas import (
 
 
 def _validate_message_limits(text: str, entities: list[Any] | None) -> None:
-    # surrogatepass matches JavaScript String.length even for lone surrogates.
-    if len(text.encode("utf-16-le", errors="surrogatepass")) // 2 > 4096:
+    if utf16_length(text) > 4096:
         raise MessageValidationError(
             "Текст превышает лимит клиента сайта: 4096 единиц UTF-16."
         )

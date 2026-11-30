@@ -26,7 +26,7 @@ def echo(ctx: CommandContext) -> None:
 router.run_polling(state_path=".bot-state.json")
 ```
 
-`from_bot` узнаёт ID и имя бота. Обработчики выбираются по порядку: команда, `photo()`, `message()`. Суффикс `@username` учитывается при совпадении с именем бота. Команды регистрирует SDK. Старый `on_message` выдаёт `DeprecationWarning`.
+`from_bot` узнаёт ID и имя бота. Обработчики выбираются по порядку: команда, `photo()`, `message()`. Суффикс `@username` учитывается при совпадении с именем бота. Команды регистрирует SDK. Старый `on_message` выдаёт `DeprecationWarning`. Повторная регистрация вызывает `ValueError`.
 
 Контекст хранит исходные `event` и `message`, идентификаторы чата и отправителя, текст и вложения. `reply()` возвращает словарь, `reply_message()` — объект с `edit()` и `delete()`. Подпись обработчика зависит от события. Для реакций, правок и удалений есть `reaction()`, `edited()` и `deleted()`. Подробности в [справочнике](API_REFERENCE.md#dispatcher).
 

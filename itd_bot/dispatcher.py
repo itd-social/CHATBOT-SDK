@@ -349,7 +349,7 @@ class Dispatcher:
         return register
 
     def on_message(self, handler: _Handler) -> _Handler:
-        if self._message_handler is not None:
+        if self._message_handler is not None or self._fallback is not None:
             raise ValueError("message handler already registered")
         warnings.warn(
             "Dispatcher.on_message(event, message) is deprecated and will be "

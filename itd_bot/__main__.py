@@ -12,7 +12,6 @@ from pathlib import Path
 _FILES = {
     "bot.py": """from pathlib import Path
 
-import httpx
 from dotenv import load_dotenv
 
 from itd_bot import Bot, CommandContext, Dispatcher
@@ -22,29 +21,23 @@ ROOT = Path(__file__).resolve().parent
 
 def main() -> None:
     load_dotenv(ROOT / ".env", override=False)
-    limits = httpx.Limits(
-        max_connections=100, max_keepalive_connections=20, keepalive_expiry=60.0
-    )
-    with httpx.Client(http2=True, timeout=30.0, limits=limits) as client:
-        with Bot.from_env(
-            client=client, session_path=ROOT / ".itd-session.json"
-        ) as bot:
-            router = Dispatcher.from_bot(bot, **bot.dispatcher_options)
+    with Bot.from_env(session_path=ROOT / ".itd-session.json") as bot:
+        router = Dispatcher.from_bot(bot, **bot.dispatcher_options)
 
-            @router.command("start")
-            def start(ctx: CommandContext) -> None:
-                ctx.reply("Привет! Я бот на ИТД. Напишите /ping.")
+        @router.command("start")
+        def start(ctx: CommandContext) -> None:
+            ctx.reply("Привет! Я бот на ИТД. Напишите /ping.")
 
-            @router.command("ping")
-            def ping(ctx: CommandContext) -> None:
-                ctx.reply("pong")
+        @router.command("ping")
+        def ping(ctx: CommandContext) -> None:
+            ctx.reply("pong")
 
-            router.run_polling(
-                state_path=ROOT / ".bot-state.json",
-                source="websocket",
-                chat_queues=True,
-                **bot.poll_options,
-            )
+        router.run_polling(
+            state_path=ROOT / ".bot-state.json",
+            source="websocket",
+            chat_queues=True,
+            **bot.poll_options,
+        )
 
 
 if __name__ == "__main__":
@@ -60,7 +53,7 @@ if __name__ == "__main__":
 .bot-state.json*
 __pycache__/
 """,
-    "requirements.txt": "itd-chatbot-sdk[env,websocket]>=1.5,<2\nhttpx[http2]>=0.25,<1\n",
+    "requirements.txt": "itd-chatbot-sdk[env]>=1.5,<2\n",
     "README.md": """# Мой бот на ИТД
 
 1. Впишите refresh-токен аккаунта бота в `.env`: `ITD_REFRESH_TOKEN=значение`.

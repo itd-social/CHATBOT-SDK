@@ -4,6 +4,7 @@ import httpx
 import pytest
 
 from itd_bot import Bot, Text
+from itd_bot.formatting import utf16_length
 
 
 def test_formatting_utf16_offsets_and_send():
@@ -46,3 +47,11 @@ def test_combined_styles_and_validation():
         Text().add("x", styles=("text_link",))
     with pytest.raises(ValueError):
         Text().add("x", styles=("invalid",))
+
+
+def test_lone_surrogate_counts_in_text_and_entity_offsets():
+    text = "\ud800"
+    assert utf16_length(text) == 1
+    content, entities = Text(text).bold("a").build()
+    assert content == text + "a"
+    assert entities == [{"type": "bold", "offset": 1, "length": 1}]
