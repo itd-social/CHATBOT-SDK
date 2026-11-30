@@ -4,6 +4,118 @@
 
 <!-- version list -->
 
+## [1.6.0](https://github.com/itd-social/CHATBOT-SDK/compare/v1.5.0...v1.6.0) (2026-11-30)
+
+### ✨ Новые возможности
+
+* **cli:** Добавлен генератор стартового проекта бота ([#69](https://github.com/itd-social/CHATBOT-SDK/pull/69), [5cd63b2](https://github.com/itd-social/CHATBOT-SDK/commit/5cd63b26590addcf12f970d35196d3f67263e4f0))
+
+### 🐛 Исправления
+
+* **dispatcher:** Запрещена повторная регистрация on_message ([#77](https://github.com/itd-social/CHATBOT-SDK/pull/77), [31af307](https://github.com/itd-social/CHATBOT-SDK/commit/31af307aa03534bea2e0c895fe64bf92e6314cd1))
+* **formatting:** Исправлен подсчёт UTF-16 для одиночных суррогатов ([#77](https://github.com/itd-social/CHATBOT-SDK/pull/77), [31af307](https://github.com/itd-social/CHATBOT-SDK/commit/31af307aa03534bea2e0c895fe64bf92e6314cd1))
+* Исправлены повторный on_message, подсчёт UTF-16 и шаблон init ([#77](https://github.com/itd-social/CHATBOT-SDK/pull/77), [31af307](https://github.com/itd-social/CHATBOT-SDK/commit/31af307aa03534bea2e0c895fe64bf92e6314cd1))
+* **cli:** Упрощён шаблон стартового проекта ([#77](https://github.com/itd-social/CHATBOT-SDK/pull/77), [31af307](https://github.com/itd-social/CHATBOT-SDK/commit/31af307aa03534bea2e0c895fe64bf92e6314cd1))
+
+### ⚡️ Производительность
+
+* **cli:** Включена параллельная обработка чатов в стартовом проекте ([#71](https://github.com/itd-social/CHATBOT-SDK/pull/71), [7a316c3](https://github.com/itd-social/CHATBOT-SDK/commit/7a316c3e136286acce3e29fb770ad8e50f689430))
+* **transport:** Ускорены штатные подключения и получение обновлений ([#71](https://github.com/itd-social/CHATBOT-SDK/pull/71), [7a316c3](https://github.com/itd-social/CHATBOT-SDK/commit/7a316c3e136286acce3e29fb770ad8e50f689430))
+
+### ♻️ Рефакторинг
+
+* **client:** Bot разделён на транспорт, файлы, WebSocket и опрос ([#75](https://github.com/itd-social/CHATBOT-SDK/pull/75), [37dac45](https://github.com/itd-social/CHATBOT-SDK/commit/37dac45fb42a7aba736464611c45b6132cdd147c))
+* **rate_limits:** RateLimitState объединён с RateLimiter ([#77](https://github.com/itd-social/CHATBOT-SDK/pull/77), [31af307](https://github.com/itd-social/CHATBOT-SDK/commit/31af307aa03534bea2e0c895fe64bf92e6314cd1))
+* **rate_limits:** RateLimitState объединён с RateLimiter ([#76](https://github.com/itd-social/CHATBOT-SDK/pull/76), [bfdb959](https://github.com/itd-social/CHATBOT-SDK/commit/bfdb9591b5ee47dfa2c8ec69a5a0bbba299faa58))
+* **rate_limits:** RateLimitState объединён с RateLimiter ([#75](https://github.com/itd-social/CHATBOT-SDK/pull/75), [37dac45](https://github.com/itd-social/CHATBOT-SDK/commit/37dac45fb42a7aba736464611c45b6132cdd147c))
+* **client:** Транспорт выделен в класс _Transport ([#77](https://github.com/itd-social/CHATBOT-SDK/pull/77), [31af307](https://github.com/itd-social/CHATBOT-SDK/commit/31af307aa03534bea2e0c895fe64bf92e6314cd1))
+* **client:** Транспорт выделен в класс _Transport ([#76](https://github.com/itd-social/CHATBOT-SDK/pull/76), [bfdb959](https://github.com/itd-social/CHATBOT-SDK/commit/bfdb9591b5ee47dfa2c8ec69a5a0bbba299faa58))
+* **client:** Транспорт выделен в класс _Transport ([#75](https://github.com/itd-social/CHATBOT-SDK/pull/75), [37dac45](https://github.com/itd-social/CHATBOT-SDK/commit/37dac45fb42a7aba736464611c45b6132cdd147c))
+* Убраны дубли разбора команд и from_bot ([#77](https://github.com/itd-social/CHATBOT-SDK/pull/77), [31af307](https://github.com/itd-social/CHATBOT-SDK/commit/31af307aa03534bea2e0c895fe64bf92e6314cd1))
+* Убраны дубли разбора команд и from_bot ([#76](https://github.com/itd-social/CHATBOT-SDK/pull/76), [bfdb959](https://github.com/itd-social/CHATBOT-SDK/commit/bfdb9591b5ee47dfa2c8ec69a5a0bbba299faa58))
+* Убраны дубли разбора команд и from_bot ([#75](https://github.com/itd-social/CHATBOT-SDK/pull/75), [37dac45](https://github.com/itd-social/CHATBOT-SDK/commit/37dac45fb42a7aba736464611c45b6132cdd147c))
+* **client:** Удалены прокладки для подмен в тестах ([#77](https://github.com/itd-social/CHATBOT-SDK/pull/77), [31af307](https://github.com/itd-social/CHATBOT-SDK/commit/31af307aa03534bea2e0c895fe64bf92e6314cd1))
+* **client:** Удалены прокладки для подмен в тестах ([#76](https://github.com/itd-social/CHATBOT-SDK/pull/76), [bfdb959](https://github.com/itd-social/CHATBOT-SDK/commit/bfdb9591b5ee47dfa2c8ec69a5a0bbba299faa58))
+* **client:** Удалены прокладки для подмен в тестах ([#75](https://github.com/itd-social/CHATBOT-SDK/pull/75), [37dac45](https://github.com/itd-social/CHATBOT-SDK/commit/37dac45fb42a7aba736464611c45b6132cdd147c))
+* Удалён мёртвый код ([#77](https://github.com/itd-social/CHATBOT-SDK/pull/77), [31af307](https://github.com/itd-social/CHATBOT-SDK/commit/31af307aa03534bea2e0c895fe64bf92e6314cd1))
+* Удалён мёртвый код ([#76](https://github.com/itd-social/CHATBOT-SDK/pull/76), [bfdb959](https://github.com/itd-social/CHATBOT-SDK/commit/bfdb9591b5ee47dfa2c8ec69a5a0bbba299faa58))
+* Удалён мёртвый код ([#75](https://github.com/itd-social/CHATBOT-SDK/pull/75), [37dac45](https://github.com/itd-social/CHATBOT-SDK/commit/37dac45fb42a7aba736464611c45b6132cdd147c))
+* **client:** Файлы и WebSocket работают через транспорт ([#77](https://github.com/itd-social/CHATBOT-SDK/pull/77), [31af307](https://github.com/itd-social/CHATBOT-SDK/commit/31af307aa03534bea2e0c895fe64bf92e6314cd1))
+* **client:** Файлы и WebSocket работают через транспорт ([#76](https://github.com/itd-social/CHATBOT-SDK/pull/76), [bfdb959](https://github.com/itd-social/CHATBOT-SDK/commit/bfdb9591b5ee47dfa2c8ec69a5a0bbba299faa58))
+* **client:** Файлы и WebSocket работают через транспорт ([#75](https://github.com/itd-social/CHATBOT-SDK/pull/75), [37dac45](https://github.com/itd-social/CHATBOT-SDK/commit/37dac45fb42a7aba736464611c45b6132cdd147c))
+* **polling:** Цикл опроса отделён от Bot ([#77](https://github.com/itd-social/CHATBOT-SDK/pull/77), [31af307](https://github.com/itd-social/CHATBOT-SDK/commit/31af307aa03534bea2e0c895fe64bf92e6314cd1))
+* **polling:** Цикл опроса отделён от Bot ([#76](https://github.com/itd-social/CHATBOT-SDK/pull/76), [bfdb959](https://github.com/itd-social/CHATBOT-SDK/commit/bfdb9591b5ee47dfa2c8ec69a5a0bbba299faa58))
+* **polling:** Цикл опроса отделён от Bot ([#75](https://github.com/itd-social/CHATBOT-SDK/pull/75), [37dac45](https://github.com/itd-social/CHATBOT-SDK/commit/37dac45fb42a7aba736464611c45b6132cdd147c))
+
+### 📚 Документация
+
+* **dev:** Обновлена карта модулей ([#77](https://github.com/itd-social/CHATBOT-SDK/pull/77), [31af307](https://github.com/itd-social/CHATBOT-SDK/commit/31af307aa03534bea2e0c895fe64bf92e6314cd1))
+* **dev:** Обновлена карта модулей ([#76](https://github.com/itd-social/CHATBOT-SDK/pull/76), [bfdb959](https://github.com/itd-social/CHATBOT-SDK/commit/bfdb9591b5ee47dfa2c8ec69a5a0bbba299faa58))
+* **dev:** Обновлена карта модулей ([#75](https://github.com/itd-social/CHATBOT-SDK/pull/75), [37dac45](https://github.com/itd-social/CHATBOT-SDK/commit/37dac45fb42a7aba736464611c45b6132cdd147c))
+* **performance:** Описаны настройки задержки ответа ([#71](https://github.com/itd-social/CHATBOT-SDK/pull/71), [7a316c3](https://github.com/itd-social/CHATBOT-SDK/commit/7a316c3e136286acce3e29fb770ad8e50f689430))
+* Перенесены настройки стартового проекта в руководство ([#72](https://github.com/itd-social/CHATBOT-SDK/pull/72), [21d3d84](https://github.com/itd-social/CHATBOT-SDK/commit/21d3d8409979d951c11085f34d66466e3ed4490d))
+* Сокращена пользовательская документация ([#74](https://github.com/itd-social/CHATBOT-SDK/pull/74), [15837aa](https://github.com/itd-social/CHATBOT-SDK/commit/15837aaa346f333cda5646a7caf3ad4347a15897))
+* Сокращены повторы в руководстве и справочнике ([#77](https://github.com/itd-social/CHATBOT-SDK/pull/77), [31af307](https://github.com/itd-social/CHATBOT-SDK/commit/31af307aa03534bea2e0c895fe64bf92e6314cd1))
+* Сокращены повторы в руководстве и справочнике ([#76](https://github.com/itd-social/CHATBOT-SDK/pull/76), [bfdb959](https://github.com/itd-social/CHATBOT-SDK/commit/bfdb9591b5ee47dfa2c8ec69a5a0bbba299faa58))
+* Сокращены повторы в руководстве и справочнике ([#75](https://github.com/itd-social/CHATBOT-SDK/pull/75), [37dac45](https://github.com/itd-social/CHATBOT-SDK/commit/37dac45fb42a7aba736464611c45b6132cdd147c))
+* Сокращены повторы в руководстве и справочнике ([#74](https://github.com/itd-social/CHATBOT-SDK/pull/74), [15837aa](https://github.com/itd-social/CHATBOT-SDK/commit/15837aaa346f333cda5646a7caf3ad4347a15897))
+* Страницы о событиях и бюджете запросов влиты в руководство ([#77](https://github.com/itd-social/CHATBOT-SDK/pull/77), [31af307](https://github.com/itd-social/CHATBOT-SDK/commit/31af307aa03534bea2e0c895fe64bf92e6314cd1))
+* Страницы о событиях и бюджете запросов влиты в руководство ([#76](https://github.com/itd-social/CHATBOT-SDK/pull/76), [bfdb959](https://github.com/itd-social/CHATBOT-SDK/commit/bfdb9591b5ee47dfa2c8ec69a5a0bbba299faa58))
+* Страницы о событиях и бюджете запросов влиты в руководство ([#75](https://github.com/itd-social/CHATBOT-SDK/pull/75), [37dac45](https://github.com/itd-social/CHATBOT-SDK/commit/37dac45fb42a7aba736464611c45b6132cdd147c))
+* Страницы о событиях и бюджете запросов влиты в руководство ([#74](https://github.com/itd-social/CHATBOT-SDK/pull/74), [15837aa](https://github.com/itd-social/CHATBOT-SDK/commit/15837aaa346f333cda5646a7caf3ad4347a15897))
+* **performance:** Уточнён замер ожидания лимитера ([#71](https://github.com/itd-social/CHATBOT-SDK/pull/71), [7a316c3](https://github.com/itd-social/CHATBOT-SDK/commit/7a316c3e136286acce3e29fb770ad8e50f689430))
+
+### ✅ Тесты
+
+* Объединены проверки авторизации, обработчиков и хранилищ ([#77](https://github.com/itd-social/CHATBOT-SDK/pull/77), [31af307](https://github.com/itd-social/CHATBOT-SDK/commit/31af307aa03534bea2e0c895fe64bf92e6314cd1))
+* Объединены проверки авторизации, обработчиков и хранилищ ([#76](https://github.com/itd-social/CHATBOT-SDK/pull/76), [bfdb959](https://github.com/itd-social/CHATBOT-SDK/commit/bfdb9591b5ee47dfa2c8ec69a5a0bbba299faa58))
+* Объединены проверки клиента, транспорта и событий ([#77](https://github.com/itd-social/CHATBOT-SDK/pull/77), [31af307](https://github.com/itd-social/CHATBOT-SDK/commit/31af307aa03534bea2e0c895fe64bf92e6314cd1))
+* Объединены проверки клиента, транспорта и событий ([#76](https://github.com/itd-social/CHATBOT-SDK/pull/76), [bfdb959](https://github.com/itd-social/CHATBOT-SDK/commit/bfdb9591b5ee47dfa2c8ec69a5a0bbba299faa58))
+* Подтянуто исправление гонки потоков из main ([#77](https://github.com/itd-social/CHATBOT-SDK/pull/77), [31af307](https://github.com/itd-social/CHATBOT-SDK/commit/31af307aa03534bea2e0c895fe64bf92e6314cd1))
+* Проверки типов собраны в одном файле ([#77](https://github.com/itd-social/CHATBOT-SDK/pull/77), [31af307](https://github.com/itd-social/CHATBOT-SDK/commit/31af307aa03534bea2e0c895fe64bf92e6314cd1))
+* Проверки типов собраны в одном файле ([#76](https://github.com/itd-social/CHATBOT-SDK/pull/76), [bfdb959](https://github.com/itd-social/CHATBOT-SDK/commit/bfdb9591b5ee47dfa2c8ec69a5a0bbba299faa58))
+* Проверки типов собраны в одном файле ([#75](https://github.com/itd-social/CHATBOT-SDK/pull/75), [37dac45](https://github.com/itd-social/CHATBOT-SDK/commit/37dac45fb42a7aba736464611c45b6132cdd147c))
+* Проверки типов собраны в одном файле ([#74](https://github.com/itd-social/CHATBOT-SDK/pull/74), [15837aa](https://github.com/itd-social/CHATBOT-SDK/commit/15837aaa346f333cda5646a7caf3ad4347a15897))
+* Проверки типов собраны в одном файле ([#73](https://github.com/itd-social/CHATBOT-SDK/pull/73), [a020ab7](https://github.com/itd-social/CHATBOT-SDK/commit/a020ab72979e82bef1728216bd808d9addc9b411))
+* Тесты объединены по темам ([#76](https://github.com/itd-social/CHATBOT-SDK/pull/76), [bfdb959](https://github.com/itd-social/CHATBOT-SDK/commit/bfdb9591b5ee47dfa2c8ec69a5a0bbba299faa58))
+* Устранена гонка потоков в проверке остановки опроса ([#76](https://github.com/itd-social/CHATBOT-SDK/pull/76), [bfdb959](https://github.com/itd-social/CHATBOT-SDK/commit/bfdb9591b5ee47dfa2c8ec69a5a0bbba299faa58))
+
+### 🛠 Прочее
+
+* **examples:** Оставлены базовые примеры ([#77](https://github.com/itd-social/CHATBOT-SDK/pull/77), [31af307](https://github.com/itd-social/CHATBOT-SDK/commit/31af307aa03534bea2e0c895fe64bf92e6314cd1))
+* **examples:** Оставлены базовые примеры ([#76](https://github.com/itd-social/CHATBOT-SDK/pull/76), [bfdb959](https://github.com/itd-social/CHATBOT-SDK/commit/bfdb9591b5ee47dfa2c8ec69a5a0bbba299faa58))
+* **examples:** Оставлены базовые примеры ([#75](https://github.com/itd-social/CHATBOT-SDK/pull/75), [37dac45](https://github.com/itd-social/CHATBOT-SDK/commit/37dac45fb42a7aba736464611c45b6132cdd147c))
+* **examples:** Оставлены базовые примеры ([#74](https://github.com/itd-social/CHATBOT-SDK/pull/74), [15837aa](https://github.com/itd-social/CHATBOT-SDK/commit/15837aaa346f333cda5646a7caf3ad4347a15897))
+* **examples:** Оставлены базовые примеры ([#73](https://github.com/itd-social/CHATBOT-SDK/pull/73), [a020ab7](https://github.com/itd-social/CHATBOT-SDK/commit/a020ab72979e82bef1728216bd808d9addc9b411))
+* Удалена сверка с клиентским бандлом ([#77](https://github.com/itd-social/CHATBOT-SDK/pull/77), [31af307](https://github.com/itd-social/CHATBOT-SDK/commit/31af307aa03534bea2e0c895fe64bf92e6314cd1))
+* Удалена сверка с клиентским бандлом ([#76](https://github.com/itd-social/CHATBOT-SDK/pull/76), [bfdb959](https://github.com/itd-social/CHATBOT-SDK/commit/bfdb9591b5ee47dfa2c8ec69a5a0bbba299faa58))
+* Удалена сверка с клиентским бандлом ([#75](https://github.com/itd-social/CHATBOT-SDK/pull/75), [37dac45](https://github.com/itd-social/CHATBOT-SDK/commit/37dac45fb42a7aba736464611c45b6132cdd147c))
+* Удалена сверка с клиентским бандлом ([#74](https://github.com/itd-social/CHATBOT-SDK/pull/74), [15837aa](https://github.com/itd-social/CHATBOT-SDK/commit/15837aaa346f333cda5646a7caf3ad4347a15897))
+* Удалена сверка с клиентским бандлом ([#73](https://github.com/itd-social/CHATBOT-SDK/pull/73), [a020ab7](https://github.com/itd-social/CHATBOT-SDK/commit/a020ab72979e82bef1728216bd808d9addc9b411))
+* Удалены бенчмарки и отчёт о замерах ([#77](https://github.com/itd-social/CHATBOT-SDK/pull/77), [31af307](https://github.com/itd-social/CHATBOT-SDK/commit/31af307aa03534bea2e0c895fe64bf92e6314cd1))
+* Удалены бенчмарки и отчёт о замерах ([#76](https://github.com/itd-social/CHATBOT-SDK/pull/76), [bfdb959](https://github.com/itd-social/CHATBOT-SDK/commit/bfdb9591b5ee47dfa2c8ec69a5a0bbba299faa58))
+* Удалены бенчмарки и отчёт о замерах ([#75](https://github.com/itd-social/CHATBOT-SDK/pull/75), [37dac45](https://github.com/itd-social/CHATBOT-SDK/commit/37dac45fb42a7aba736464611c45b6132cdd147c))
+* Удалены бенчмарки и отчёт о замерах ([#74](https://github.com/itd-social/CHATBOT-SDK/pull/74), [15837aa](https://github.com/itd-social/CHATBOT-SDK/commit/15837aaa346f333cda5646a7caf3ad4347a15897))
+* Удалены бенчмарки и отчёт о замерах ([#73](https://github.com/itd-social/CHATBOT-SDK/pull/73), [a020ab7](https://github.com/itd-social/CHATBOT-SDK/commit/a020ab72979e82bef1728216bd808d9addc9b411))
+* Удалены сверка с бандлом, бенчмарки и лишние примеры ([#73](https://github.com/itd-social/CHATBOT-SDK/pull/73), [a020ab7](https://github.com/itd-social/CHATBOT-SDK/commit/a020ab72979e82bef1728216bd808d9addc9b411))
+
+### 📦 Сборка
+
+* Убран дубль websocket-client из dev ([#77](https://github.com/itd-social/CHATBOT-SDK/pull/77), [31af307](https://github.com/itd-social/CHATBOT-SDK/commit/31af307aa03534bea2e0c895fe64bf92e6314cd1))
+* Убран дубль websocket-client из dev ([#76](https://github.com/itd-social/CHATBOT-SDK/pull/76), [bfdb959](https://github.com/itd-social/CHATBOT-SDK/commit/bfdb9591b5ee47dfa2c8ec69a5a0bbba299faa58))
+* Убран дубль websocket-client из dev ([#75](https://github.com/itd-social/CHATBOT-SDK/pull/75), [37dac45](https://github.com/itd-social/CHATBOT-SDK/commit/37dac45fb42a7aba736464611c45b6132cdd147c))
+* Убран дубль websocket-client из dev ([#74](https://github.com/itd-social/CHATBOT-SDK/pull/74), [15837aa](https://github.com/itd-social/CHATBOT-SDK/commit/15837aaa346f333cda5646a7caf3ad4347a15897))
+* Убран дубль websocket-client из dev ([#73](https://github.com/itd-social/CHATBOT-SDK/pull/73), [a020ab7](https://github.com/itd-social/CHATBOT-SDK/commit/a020ab72979e82bef1728216bd808d9addc9b411))
+
+### 👷 CI
+
+* Добавлены таймауты и убран повторный запуск mypy ([#77](https://github.com/itd-social/CHATBOT-SDK/pull/77), [31af307](https://github.com/itd-social/CHATBOT-SDK/commit/31af307aa03534bea2e0c895fe64bf92e6314cd1))
+* Добавлены таймауты и убран повторный запуск mypy ([#76](https://github.com/itd-social/CHATBOT-SDK/pull/76), [bfdb959](https://github.com/itd-social/CHATBOT-SDK/commit/bfdb9591b5ee47dfa2c8ec69a5a0bbba299faa58))
+* Добавлены таймауты и убран повторный запуск mypy ([#75](https://github.com/itd-social/CHATBOT-SDK/pull/75), [37dac45](https://github.com/itd-social/CHATBOT-SDK/commit/37dac45fb42a7aba736464611c45b6132cdd147c))
+* Добавлены таймауты и убран повторный запуск mypy ([#74](https://github.com/itd-social/CHATBOT-SDK/pull/74), [15837aa](https://github.com/itd-social/CHATBOT-SDK/commit/15837aaa346f333cda5646a7caf3ad4347a15897))
+* Добавлены таймауты и убран повторный запуск mypy ([#73](https://github.com/itd-social/CHATBOT-SDK/pull/73), [a020ab7](https://github.com/itd-social/CHATBOT-SDK/commit/a020ab72979e82bef1728216bd808d9addc9b411))
+
+
 ## [1.5.0](https://github.com/itd-social/CHATBOT-SDK/compare/v1.4.0...v1.5.0) (2026-11-28)
 
 ### ✨ Новые возможности
