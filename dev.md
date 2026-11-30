@@ -53,7 +53,7 @@ python -m build
 ```
 
 - Автоформатирование: `python -m ruff format itd_bot examples tests`.
-- Один тест: `python -m pytest tests/test_refresh_session.py -q`.
+- Один тест: `python -m pytest tests/test_auth.py -q`.
 - Хуки Ruff перед коммитом: [CONTRIBUTING.md](CONTRIBUTING.md#pre-commit).
 
 Тесты не ходят в ИТД. Для новой серверной операции используйте `httpx.MockTransport` и проверяйте URL, тело запроса, ошибки и состояние после сбоя, а не только удачный ответ.

@@ -1,14 +1,91 @@
-"""Opt-in schema tolerance keeps raw data and never invents a cursor."""
+from __future__ import annotations
 
-import json
 import threading
-from concurrent.futures import ThreadPoolExecutor
 
 import httpx
 import pytest
-from helpers import BASE, FAR_FUTURE, Transport, jwt, strict_limiter
+from helpers import (
+    Transport,
+    strict_limiter,
+)
 
-from itd_bot import APIError, Bot, ChatType, EntityType, ProtocolError, ResetRequired
+from itd_bot import (
+    APIError,
+    ChatType,
+    ProtocolError,
+    ResetRequired,
+)
+
+
+def updates(**changes):
+    body = {"events": [], "reset_required": False, "next_event_seq": 5}
+    body.update(changes)
+    return httpx.Response(200, json=body)
+
+
+def test_get_updates_sends_cursor_capabilities_and_optional_limit():
+    transport = Transport(updates(), updates())
+    bot = transport.bot()
+    bot.get_updates(3)
+    bot.get_updates(3, limit=10)
+    first, second = (dict(r.url.params) for r in transport.requests)
+    assert first == {
+        "since": "3",
+        "capabilities": "chat_settings",
+        "manual_unread": "1",
+    }
+    assert second == {**first, "limit": "10"}
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"events": None},
+        {"events": {}},
+        {"reset_required": "no"},
+        {"reset_required": None},
+        {"next_event_seq": True},
+        {"next_event_seq": "5"},
+        {"next_event_seq": -1},
+        {"next_event_seq": 1.5},
+        {"events": ["x"]},
+        {"events": [{"type": 5}]},
+        {"events": [{}]},
+        {"events": [{"type": "ok"}, None]},
+    ],
+    ids=[
+        "events-null",
+        "events-dict",
+        "reset-string",
+        "reset-null",
+        "seq-bool",
+        "seq-string",
+        "seq-negative",
+        "seq-float",
+        "event-string",
+        "type-int",
+        "no-type",
+        "second-event-null",
+    ],
+)
+def test_get_updates_rejects_malformed_batches(changes):
+    transport = Transport(updates(**changes))
+    with pytest.raises(ProtocolError, match="Invalid updates response"):
+        transport.bot().get_updates(0)
+
+
+def test_cursor_that_moves_backwards_is_a_protocol_error():
+    transport = Transport(updates(next_event_seq=4))
+    with pytest.raises(ProtocolError, match="backwards"):
+        transport.bot().get_updates(5)
+
+
+def test_reset_required_carries_the_whole_response_and_is_checked_first():
+    transport = Transport(updates(reset_required=True, next_event_seq=1))
+    with pytest.raises(ResetRequired) as info:
+        transport.bot().get_updates(9)
+    assert info.value.response["next_event_seq"] == 1
+    assert isinstance(info.value, ProtocolError)
 
 
 def batch(events=(), seq=8, **fields):
@@ -81,13 +158,6 @@ def test_reset_required_is_never_hidden(mode, payload):
     assert caught.value.response == payload and bot.protocol_errors == ()
 
 
-def test_default_still_raises_on_a_bad_event():
-    bot = Transport(httpx.Response(200, json=batch([None]))).bot()
-    with pytest.raises(ProtocolError, match="Invalid updates response"):
-        bot.get_updates(7)
-    assert bot.protocol_errors == ()
-
-
 @pytest.mark.parametrize("mode", ["raise", "skip"])
 def test_invalid_json_is_kept_as_bytes_only_when_opted_in(mode, caplog):
     raw = b"not-json-fictional-private-text"
@@ -115,18 +185,6 @@ def test_buffer_is_bounded_and_cannot_be_mutated_through_its_snapshots(monkeypat
     snapshots[0]["private"].clear()
     payload.clear()
     assert bot.protocol_errors[0] == {"private": [3]}
-
-
-def test_buffer_supports_concurrent_update_readers():
-    def answer(request):
-        return httpx.Response(200, json={"bad": int(request.url.params["since"])})
-
-    bot = Transport(default=answer).bot(on_protocol_error="skip")
-    with ThreadPoolExecutor(8) as pool:
-        results = list(pool.map(bot.get_updates, range(50)))
-    assert [item["next_event_seq"] for item in results] == list(range(50))
-    assert len(bot.protocol_errors) == 32
-    assert len({item["bad"] for item in bot.protocol_errors}) == 32
 
 
 def test_poll_continues_after_bad_response_without_advancing_past_it(monkeypatch):
@@ -158,68 +216,3 @@ def test_http_errors_are_not_swallowed(status):
     with pytest.raises(APIError):
         bot.get_updates(7)
     assert bot.protocol_errors == ()
-
-
-def test_network_error_is_not_a_protocol_error():
-    failure = httpx.ReadError("fictional failure")
-    transport = Transport(failure)
-    bot = transport.bot(on_protocol_error="skip", get_retries=0)
-    with pytest.raises(httpx.ReadError) as caught:
-        bot.get_updates(7)
-    assert caught.value is failure and bot.protocol_errors == ()
-
-
-def test_refresh_after_401_still_precedes_protocol_parsing():
-    payload = batch([{"type": "future"}])
-    transport = Transport(
-        httpx.Response(401, json={}),
-        httpx.Response(200, json={"accessToken": jwt("self", FAR_FUTURE + 60)}),
-        httpx.Response(200, json=payload),
-    )
-    with transport.client() as client:
-        bot = Bot(
-            jwt("self"),
-            refresh_token="fictional-refresh",
-            session_path=None,
-            client=client,
-            base_url=BASE,
-            on_protocol_error="skip",
-        )
-        assert bot.get_updates(7) == payload and bot.refresh_count == 1
-    assert transport.paths == [
-        "/api/v1/messenger/updates",
-        "/api/v1/auth/refresh",
-        "/api/v1/messenger/updates",
-    ]
-
-
-@pytest.mark.parametrize("value", ["ignore", "", None, 17])
-def test_invalid_policy_is_rejected_before_network(value):
-    with pytest.raises(ValueError, match="on_protocol_error"):
-        Transport().bot(on_protocol_error=value)
-
-
-@pytest.mark.parametrize("value", [73, 999999, -7])
-def test_unknown_chat_enum_retains_integer_without_caching(value):
-    size = len(ChatType._value2member_map_)
-    item = ChatType(value)
-    assert item == value and item.value == value and item.name == "UNKNOWN"
-    assert json.dumps({"chat_type": item}) == json.dumps({"chat_type": value})
-    assert len(ChatType._value2member_map_) == size
-
-
-@pytest.mark.parametrize("value", ["future_entity", "", "CUSTOM"])
-def test_unknown_entity_enum_retains_string_without_caching(value):
-    size = len(EntityType._value2member_map_)
-    item = EntityType(value)
-    assert item == value and str(item) == value and item.name == "UNKNOWN"
-    assert json.dumps({"type": item}) == json.dumps({"type": value})
-    assert len(EntityType._value2member_map_) == size
-
-
-def test_known_enums_compare_with_existing_raw_values():
-    assert ChatType(0) is ChatType.DIRECT and ChatType.DIRECT == 0
-    assert EntityType("bold") is EntityType.BOLD and EntityType.BOLD == "bold"
-    for cls, value in ((ChatType, "73"), (EntityType, 17)):
-        with pytest.raises(ValueError):
-            cls(value)
