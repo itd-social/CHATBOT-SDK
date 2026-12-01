@@ -8,6 +8,7 @@ import uuid
 from collections.abc import Mapping
 from typing import Any, cast
 
+from ._status_gate import _StatusGates
 from ._transport import _id, _Transport
 from .actions import ChatAction, _action_body
 from .errors import MessageValidationError, ProtocolError
@@ -77,6 +78,7 @@ def _send_body(
 
 class _MessengerAPI:
     _transport: _Transport
+    _status_gates: _StatusGates
 
     def request(
         self,
@@ -216,10 +218,9 @@ class _MessengerAPI:
             entities,
             client_message_id,
         )
-        return cast(
-            SendResponse,
-            self.request("POST", f"/chats/{_id(chat_id)}/messages", json=body),
-        )
+        path = f"/chats/{_id(chat_id)}/messages"
+        with self._status_gates.message(chat_id):
+            return cast(SendResponse, self.request("POST", path, json=body))
 
     def send_message_to_user(
         self,
@@ -328,9 +329,9 @@ class _MessengerAPI:
             client_message_ids = dict(zip(message_ids, client_message_ids, strict=True))
         if client_message_ids:
             body["client_message_ids"] = client_message_ids
-        return self.request(
-            "POST", f"/chats/{_id(chat_id)}/messages/forward", json=body
-        )
+        path = f"/chats/{_id(chat_id)}/messages/forward"
+        with self._status_gates.message(chat_id):
+            return self.request("POST", path, json=body)
 
     def mark_read(self, chat_id: str, message_id: str) -> Any:
         return self.request(
