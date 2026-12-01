@@ -15,6 +15,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, TypeVar, cast, overload
 
+from ._status_gate import _StatusGate
 from .client import Bot
 from .context import EventContext, MessageContext
 from .dedup import DedupStore, MemoryDedupStore
@@ -277,15 +278,28 @@ class Dispatcher:
             yield
             return
         stopped = threading.Event()
+        # Orders typing against this chat's outgoing messages so that a request
+        # still in flight cannot land after the answer. Bot stand-ins without
+        # gates keep the old behaviour.
+        gates = getattr(self.bot, "_status_gates", None)
+        gate: _StatusGate | None = None
+        if gates is not None:
+            gate = gates.gate(chat_id, self.typing_delay)
+
+        def attempt() -> float:
+            if gate is None:
+                return self._send_typing(chat_id, stopped)
+            return gate.run(lambda: self._send_typing(chat_id, stopped))
+
         if self.typing_delay == 0:
-            delay = self._send_typing(chat_id, stopped)
+            delay = attempt()
         else:
             delay = self.typing_delay
 
         def refresh() -> None:
             nonlocal delay
             while not stopped.wait(delay):
-                delay = self._send_typing(chat_id, stopped)
+                delay = attempt()
 
         thread = threading.Thread(target=refresh, name="itd-typing", daemon=True)
         thread.start()

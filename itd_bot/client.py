@@ -11,6 +11,7 @@ import httpx
 
 from . import _files, _transport, _updates, _websocket
 from ._messenger import _MessengerAPI
+from ._status_gate import _StatusGates
 from ._transport import _id
 from .actions import ChatAction, ChatActionHandle, ProgressSource
 from .environment import _environment_options
@@ -59,6 +60,7 @@ class Bot(_MessengerAPI):
         on_protocol_error: str = "raise",
     ):
         self._updates = _updates._Updates(on_protocol_error)
+        self._status_gates = _StatusGates()
         self._poll_options: dict[str, Any] = {}
         self._dispatcher_options: dict[str, Any] = {}
         self._transport = _transport._Transport(
